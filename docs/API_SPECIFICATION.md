@@ -1,0 +1,68 @@
+# Proposed API and event contracts
+
+Base REST path `/api/v1`. JSON, snake_case, opaque UUIDs, UTC ISO 8601 timestamps, durations/positions in integer milliseconds, pagination bounded (default 20, max 100). OpenAPI from FastAPI models. Version contract changes and update tests. Do not implement endpoints outside active milestone. No actual API yet.
+
+## REST routes
+| Method/path (under /api/v1 unless noted) | Purpose / access |
+|---|---|
+| GET /health/live, /health/ready (unversioned) | liveness and dependency readiness; no sensitive diagnostics |
+| POST /auth/register | create viewer; validate; rate limit |
+| POST /auth/login | establish session; generic invalid credentials error |
+| POST /auth/logout | revoke current session, clear cookie |
+| GET /auth/me | authenticated profile |
+| GET /titles?q=&type=&genre=&page=&page_size= | published catalogue |
+| GET /titles/{id} | published details |
+| GET /titles/{id}/seasons | series seasons |
+| GET /seasons/{id}/episodes | published episodes |
+| POST /playback/sessions | body playable_id; authorize, select ready asset, return session/manifest path and expiry |
+| POST /playback/sessions/{id}/refresh | renew if still entitled; ownership check |
+| DELETE /playback/sessions/{id} | revoke own playback session |
+| GET /me/progress | paginated continue watching |
+| GET /me/progress/{playable_id} | resume checkpoint |
+| PUT /me/progress/{playable_id} | position_ms, expected_revision; validate ownership/access and position; return revision |
+| GET /me/watchlist | list saved titles |
+| PUT /me/watchlist/{title_id} | idempotent add |
+| DELETE /me/watchlist/{title_id} | idempotent remove |
+| POST/PATCH /admin/titles, /admin/titles/{id} | admin catalogue create/update |
+| POST/PATCH /admin/seasons, /admin/seasons/{id} | admin seasons |
+| POST/PATCH /admin/episodes, /admin/episodes/{id} | admin episodes |
+| POST /admin/media | register prepared private media; admin; validate path/manifest |
+| POST /admin/media/{id}/publish | atomically select verified ready asset; admin |
+| POST /admin/uploads | P2 upload session, quota/size validation |
+| POST /admin/uploads/{id}/complete | P2 verify uploaded object, enqueue idempotent job |
+| GET /admin/jobs/{id} | P2 job status |
+| POST /admin/jobs/{id}/retry | P2 bounded admin retry |
+| POST /rooms | P3 create private room with authorized playable |
+| POST /rooms/{id}/join | P3 validate invitation/membership |
+| POST /rooms/{id}/leave | P3 leave room |
+| GET /rooms/{id}/snapshot | P3 authorized state/resync |
+| GET /channels, /channels/{id}/schedule | P4 published channels and EPG |
+
+Specify request/response models in code and tests. Use 400 malformed request, 401 unauthenticated, 403 forbidden (or consistent 404 to avoid leaking private existence), 404 not found, 409 state/revision conflict, 422 validation failure, 429 rate limit, 503 dependency unavailable as appropriate. Error shape: `{ "error": { "code": "MEDIA_NOT_READY", "message": "Media is not ready", "request_id": "..." } }`; adapt FastAPI validation errors consistently. No stack traces in responses.
+
+### Playback example (P1, illustrative)
+POST `/api/v1/playback/sessions` body `{ "playable_id": "<uuid>" }`. Response 201:
+```json
+{
+  "session_id": "<uuid>",
+  "playable_id": "<uuid>",
+  "asset_id": "<uuid>",
+  "delivery": "hls",
+  "manifest_url": "/media/<session-id>/master.m3u8",
+  "expires_at": "2027-01-01T00:00:00Z",
+  "duration_ms": 60000,
+  "resume_position_ms": 0
+}
+```
+Paths are same-origin and require authenticated session + validated playback authorization for every resource. IDs alone are not authorization. Progressive MP4 may return `media_url` instead. Relative HLS child URLs must stay within authorized session path. Validate normalized path within registered asset root, reject traversal, disallow arbitrary external manifest URLs. Never put signed tokens in logs or third-party analytics. Use private/no-store as appropriate before CDN design.
+
+## WebSocket protocol (P0.4 lab then P3 production)
+Endpoint `/ws/v1/rooms/{room_id}` (P3). In production WSS, same-origin cookie/session validation, explicit Origin check, membership and entitlement before accepting; recheck authorization on commands and expiry. Do not send credentials in query strings. Versioned JSON envelopes, max size/rate and safe error handling. Event IDs unique per client, server authoritative timestamps and monotonic state versions. Host-only commands unless policy explicitly changes. Example client:
+```json
+{"v":1,"type":"playback.command","event_id":"<uuid>","payload":{"action":"seek","position_ms":30000,"expected_version":4}}
+```
+Example server broadcast:
+```json
+{"v":1,"type":"room.state","event_id":"<uuid>","room_id":"<uuid>","server_time_ms":1798761600000,"state_version":5,"payload":{"playable_id":"<uuid>","playing":true,"position_ms":30000,"anchor_time_ms":1798761600000}}
+```
+Client events: `room.sync_request`, `playback.command` (play/pause/seek), `ping`, optional `chat.send`. Server events: `room.snapshot`, `room.state`, `presence.updated`, `pong`, `error`, optional `chat.message`. Reject invalid version, unknown event, stale commands (return snapshot), unauthorized command, invalid position. Deduplicate event IDs over bounded window. Server snapshot after reconnect; clients ignore older versions and resync on gaps. Use wall-clock offset estimation for presentation and server monotonic elapsed time for duration where practical; avoid blindly trusting client clock. Bounded message queues, disconnect slow clients with documented retry/backoff, close on expired authorization. No media data in these envelopes.

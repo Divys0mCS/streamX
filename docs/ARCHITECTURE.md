@@ -1,0 +1,47 @@
+# System architecture
+
+## End-state (conceptual)
+```
+Browser / future mobile + TV                 Admin / authorized broadcaster
+   | HTTPS REST   | WSS           | HTTPS media       | uploads / RTMP / SRT
+   v              v               v                   v
+API gateway    WS gateway      CDN / edge          Raw asset storage / live ingest
+   |              |               |                   |
+FastAPI app    Room service       |                 Durable job queue / live encoder
+   |              |               |                   |
+PostgreSQL     Redis room state   |                 FFmpeg workers / live packager
+   |           + pub/sub          |                   |
+   |              |               +<-------------- Packaged origin / live origin
+   +--------------+ metadata/events                  HLS/DASH manifests + segments
+                    Observability, security, CI/CD, backups across all planes
+```
+The client requests authorization from the API, then retrieves media from the media origin/edge directly. The API does not proxy video bytes in the production design. A local experiment may use a small dedicated HTTP server. Distinguish a control message from video data. The CDN and distributed components are future additions, not Phase 1 dependencies.
+
+## Planes
+- Application plane: HTTPS REST, authentication, catalogue, entitlement, watch progress, admin and EPG metadata.
+- Media plane: source ingest, processing, packaging, storage, HTTP Range or HLS/DASH delivery. Live path uses RTMP/SRT ingest and LL-HLS delivery; WebRTC only for optional interactive cases.
+- Real-time control plane: authenticated WebSocket connections, authoritative room state, ordered events, presence, chat and reconnection; each viewer obtains media independently via HTTP.
+- Operations plane: metrics/logs/traces, audit, secrets, migrations, backups, CI/CD and recovery. Apply baseline security from Phase 0/1.
+
+## P0: learning lab
+Separate localhost experiments with generated fixtures, no user database or public access. HTTP progressive playback -> FFmpeg -> HLS -> WebSocket -> synchronized playback -> optional local live ingest. Lessons, observed network behavior, troubleshooting, reproducible commands and tests. No public streams.
+
+## P1: VOD
+Next.js frontend + FastAPI modular monolith + PostgreSQL. Modules: identity, catalogue, media registry, playback authorization, library/progress, admin. Dedicated Nginx/media service serves private local volume via authorized requests. A local dev reverse proxy routes `/api`, `/media`, and app under one origin; API may use internal redirect to media server rather than streaming bytes. Protect manifests, segments and direct MP4; no raw volume public mount. Admin registers manually prepared media. Single HLS rendition and optional progressive MP4 are sufficient. For cross-origin deployment later, document explicit allowed origins and credentials. No Redis requirement or auto transcoding.
+
+VOD flow: title lookup -> playback request -> validate entitlement -> return session and media manifest path -> browser fetches manifest and segments via authorized path -> player periodically saves progress and sends final best-effort checkpoint. Resume based on server-saved position. Server validates input and access; player handles loading, errors and retries.
+
+## P2: media processing
+Admin creates asset and upload session; raw file lands in private S3-compatible bucket or local dev equivalent. Durable job record + queue, worker claims job with lease/ack, FFprobe validation, FFmpeg ABR ladder (only resolutions no larger than source; align keyframes/segment boundaries), audio/subtitles/thumbnails, HLS packaging. Validate output; publish atomically by updating database pointer only when complete. Asset lifecycle pending -> processing -> ready or failed; retry bounded; idempotency prevents duplicate publication; dead letter and cleanup of abandoned outputs. Raw and packaged storage separate. Adopt DASH only if required and tested. Keep worker unprivileged and resource bounded.
+
+## P3: WebSockets
+Room service initially single process for POC; Redis state + pub/sub for distributed operation. Store media ID, playback status, position, server timestamp, monotonic version; apply host-only commands with atomic state updates, authorization, validation and event deduplication. Broadcast snapshots/events to members. Pub/sub is transient, not durable; on reconnect or gap, retrieve authoritative snapshot. Use heartbeats, bounded outgoing queues, backpressure and expiration. Client estimates expected position from server time, corrects drift using tested threshold policy and honors browser autoplay rules. Chat: optional moderated room messages, bounded rate/length, user report/block; no private public-by-default rooms. Do not send movie bytes over WSS.
+
+## P4: live
+Authorized broadcaster -> local RTMP or SRT ingest -> live FFmpeg encoder -> HLS or LL-HLS packager/origin -> edge/player. Ingest credentials protected; live playlist rolling window, segment expiration and recovery. EPG and channel access from API; optional DVR/replay using bounded retention. Archive to P2 pipeline if licensed. LL-HLS requires compatible packager, origin, cache and player; do not claim low latency from short segments alone. WebRTC/SFU is optional and needs a separate latency/interaction requirement.
+
+## P5: scale
+Stateless API/WS replicas behind TLS reverse proxy/load balancer; shared state, database connection limits, CDN private origin, signed session/token validation, bounded queues and autoscaled workers. Read replicas only when measurements justify. CDN cache keys and authorization must not leak private content. QoE events are aggregated/minimized; avoid raw viewing histories in telemetry. Measure latency, startup time, rebuffering, errors, WS connections/drift, job age and saturation. Load test owned local/staging targets only. Do not add Kafka/Kubernetes without demonstrated need and an ADR.
+
+## P6: production hardening
+Threat model, access reviews, secure configuration, dependency checks, incident response, backup restoration, retention, deployment rollback, SLOs, operational runbooks and optional licensed DRM provider integration. DRM is not custom cryptography; entitlement is still necessary. Release only after explicit approval and verified rights, cost and infrastructure requirements.

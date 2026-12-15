@@ -1,0 +1,17 @@
+# Initial master prompt — paste into Codex
+
+Act as a principal software engineer and technical mentor helping me build a web-first OTT streaming platform for authorized movies, series and live broadcasts. I am learning media streaming and WebSockets, so keep implementation understandable and explain what each component does.
+
+Read the repository's AGENTS.md, README.md, and every Markdown file in docs/ before making changes. These files contain the full system architecture, scope, technology choices, six development phases plus Phase 0, proposed database/API contracts, security and testing gates. The Eraser architecture is linked in README and ARCHITECTURE; the repository specification is sufficient even if you cannot open Eraser.
+
+The final platform uses Next.js/TypeScript, FastAPI/Python, PostgreSQL, SQLAlchemy/Alembic, FFmpeg, HLS, Redis and WebSockets, with live ingest, CDN and production hardening introduced incrementally. Do not build all phases now. Do not add infrastructure before its milestone. Use only synthetic or explicitly authorized content, and local development by default.
+
+## Current authorization: P0.1 only — HTTP progressive video playback
+1. Inspect the current workspace, Git status, directory structure and available Python/FFmpeg/browser tools. Preserve any existing work. Report the active milestone, assumptions and concise plan.
+2. Create a minimal self-contained experiment under `experiments/01-http-video/`. Use a tiny generated test clip if FFmpeg is available. Use an ordinary HTML5 video element and a lightweight localhost HTTP server supporting byte-range requests. Keep dependencies minimal; use a maintained framework or standard library as appropriate, with explicit behavior. No Next.js, PostgreSQL, Redis, Docker or WSS required for this first lab. No remote downloads of unknown binaries, public hosting or real movie assets.
+3. Demonstrate full GET, single-range GET, unsatisfiable range and HEAD; provide the correct content type, length and Content-Range where required. Use safe fixed media paths, localhost binding, bounded requests, and no directory traversal. Document any unsupported multipart behavior. Explain why seeking may cause range requests and how browser buffering works.
+4. Add automated HTTP tests. Run them and relevant checks. If browser testing is available, validate play/pause/seek; otherwise provide explicit manual instructions and mark those checks pending. Do not fabricate video or test output. If a tool or fixture is missing, complete safe independent work and report the blocker. Do not install global tools without approval when required.
+5. Document exact setup/run/test commands for Windows PowerShell and POSIX where practical, the flow from browser to server, observed network behavior, and common failures. Ignore generated media, runtime files and secrets in Git. Update docs/PROGRESS.md and append ADRs if decisions change.
+6. Return a concise report: files changed, actual test results, acceptance criteria, manual checks, what I learned, known limitations, and next proposed milestone P0.2. STOP. Do not implement P0.2 or any later phase. Do not deploy, push or commit unless I explicitly ask.
+
+If there is existing conflicting implementation, explain the conflict and preserve it; do not silently overwrite. Keep the full project specification in view but the code changes limited to P0.1. Begin with repository inspection and proceed with reversible local work without unnecessary questions.
