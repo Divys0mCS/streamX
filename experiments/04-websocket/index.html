@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>streamX · WebSocket console</title>
+<link rel="stylesheet" href="/style.css">
+<header><div class="bar"><b><svg viewBox="0 0 36 30" aria-hidden="true"><path d="M3 12v6m6-11v16m6-20v24m6-18v12m6-15v18m6-12v6"/></svg>stream<span>X</span></b><span class="divider">Developer labs</span><code>04 / WEBSOCKET</code></div></header>
+<main>
+<div class="heading"><h1>Connection console</h1><strong id="status" role="status">Disconnected</strong>
+<div class="controls"><button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button></div></div>
+<section class="metrics">
+<div><label>Connection ID</label><code id="identity">—</code></div>
+<div><label>Active clients</label><output id="count">0</output></div>
+<div><label>Echo RTT</label><output id="latency" title="Elapsed time from send to matching echo">—</output></div>
+<div><label>Heartbeat</label><output id="beat">Idle</output></div>
+<div><label>Reconnect</label><output id="retry">Idle</output></div>
+</section>
+<form><label for="text">Broadcast to all clients</label>
+<div class="row"><input id="text" required maxlength="500" autocomplete="off" placeholder="Type a message for the other tabs"><button id="send" disabled>Send</button></div>
+<div id="error" role="alert"></div></form>
+<div class="heading"><h2>Event traffic</h2><small>Select an event to inspect its JSON</small><button id="clear">Clear logs</button></div>
+<div class="grid">
+<section><h3><span>●</span> Incoming</h3><ol id="incoming" aria-label="Incoming events"></ol></section>
+<section><h3><span class="purple">●</span> Outgoing</h3><ol id="outgoing" aria-label="Outgoing events"></ol></section>
+<section class="inspect"><h3>JSON inspector</h3><pre id="json" tabindex="0">Select an event</pre></section>
+</div>
+<section class="history"><h3>Connection timeline</h3><ol id="timeline"></ol></section>
+<footer>Loopback only · One shared broadcast channel · Use synthetic text</footer>
+</main>
+<script src="/client.js"></script>
+</html>
