@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>streamX · Watch party</title>
+<link rel="stylesheet" href="/style.css">
+<header><div class="bar"><b><svg viewBox="0 0 36 30" aria-hidden="true"><path d="M3 12v6m6-11v16m6-20v24m6-18v12m6-15v18m6-12v6"/></svg>stream<span>X</span></b><span class="divider">Developer labs</span><code>05 / WATCH PARTY</code></div></header>
+<main>
+<div class="heading"><h1>Watch party</h1><strong id="status" role="status">Offline</strong><button hidden id="reconnect">Reconnect</button><span id="engine"></span></div>
+<div class="layout">
+<div class="stage">
+<video muted playsinline preload="auto" aria-label="Synthetic timecode with test tone"></video>
+<div class="tools">
+<input id="seek" type="range" min="0" max="60" step=".05" disabled aria-label="Host seek">
+<div class="row"><button id="play" disabled>Play</button><button id="restart" disabled>Restart</button>
+<button id="sound">Unmute</button><button hidden id="unlock">Enable playback</button></div>
+</div>
+</div>
+<section class="room">
+<h3>Room <code id="room">—</code></h3>
+<div class="inside">
+<div id="lobby">
+<button id="create" disabled>Create a room</button>
+<form><label for="code">Or enter a room ID</label><div class="row"><input id="code" maxlength="12" required placeholder="12 characters"><button id="join" disabled>Join</button></div></form>
+</div>
+<div id="membership" hidden><div class="row"><strong id="role"></strong><button id="leave">Leave room</button></div>
+<h4>Participants · <span id="count"></span></h4><ul id="people"></ul></div>
+<div id="error" role="alert"></div>
+</div></section>
+</div>
+<section class="metrics">
+<div><label>Player</label><output id="actual">—</output></div>
+<div><label>Expected</label><output id="expected">—</output></div>
+<div><label>Drift</label><output id="drift">—</output></div>
+<div><label>Clock offset</label><output id="offset">—</output></div>
+<div><label>RTT</label><output id="rtt">—</output></div>
+<div><label>Revision</label><output id="revision">—</output></div>
+<div><label>Media</label><output id="buffer">Loading</output></div>
+<div><label>Sync</label><output id="sync">Idle</output></div>
+</section>
+<div class="heading"><h2>Session activity</h2><small>Select an event for details</small><button id="clear">Clear logs</button></div>
+<div class="grid"><section><h3>Control events</h3><ol id="events"></ol></section>
+<section><h3>JSON inspector</h3><pre id="json" tabindex="0">Select an event</pre></section></div>
+<footer>Local experiment · HLS media via HTTP · Room commands via WebSocket</footer>
+</main>
+<script src="/sync.js"></script>
+<script src="/party.js"></script>
+</html>

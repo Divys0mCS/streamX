@@ -5,7 +5,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | P0.1–P0.3 merged, P0.4 provisionally approved |
+| P0 | P0.1–P0.3 merged, P0.4 and P0.5 provisionally approved |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -150,7 +150,7 @@ were sufficient. No remote services or media integration.
 
 Windows setup and other browsers remain unverified. No blocking application
 defect observed. Stop the process and revert only this lab and documentation
-to roll back. P0.5 synchronized playback requires separate approval.
+to roll back. P0.5 was authorized separately after this checkpoint.
 
 Final checkpoint after PR #3 merged: all 36 tests and the P0.1, P0.3 and
 P0.4 browser checks passed again. P0.4 recorded 13.40 ms and 14.60 ms echo
@@ -162,3 +162,92 @@ peer, awaited close once and restored the baseline asyncio task set.
 PyPI release JSON listed no active advisories for the 18 pinned versions,
 including Windows-only Colorama. This metadata check excludes unpublished
 issues, browser binaries and OS packages. Windows was not run.
+
+## 2026-12-15 · P0.5 complete (cloud machine date)
+
+Local phase-0.5 from a184e5e. [Watch party lab](../experiments/05-watch-party/README.md)
+and ADR-016. Linux, Python 3.12.14, FFmpeg/FFprobe 7.1.5, Chromium 156 and
+Playwright 1.62.0. From experiments/05-watch-party:
+
+- `npm ci --offline --cache /tmp/streamx-npm --ignore-scripts --no-audit --no-fund`
+  restored pinned Apache-2.0 hls.js 1.6.13. Python pins were already available.
+- `python3 package_vod.py` generated 60 seconds of 640×360 timecoded
+  H.264/AAC. All 30 independent two-second segments passed validation.
+- `python3 -m unittest -v` passed 12 lab tests including real sockets,
+  fixed-clock state transitions, seat recovery, separate server instances
+  and independent decoding. `node test_sync.js` passed all math assertions.
+- `python3 check_party.py` used four isolated contexts. An early buffering
+  check sampled before the host had settled. The final check holds part25.ts
+  while the host plays past 51 seconds. A second issue involved sending a
+  seek before the host received its previous acknowledgement. The dashboard
+  now waits for the correlated response. The expanded browser run passed.
+  It verified guest rejection, late join, one simulated autoplay rejection
+  and user gesture, interrupted guest and host sockets, isolated rooms,
+  explicit leave, restart, end and replay.
+- Each context fetched a playlist independently. Successful TS responses
+  including repeats were 50 (host), 23 (HLS.js guest), 40 (late viewer)
+  and 7 (isolated room). The guest had readyState 1 during the controlled
+  1.2 s request hold. A 1.321 s lag triggered a seek. A separate induced
+  lag measured 342 ms at correction and used 1.05× then returned to 1×.
+
+Maximum absolute player error in ms, five samples per tab per settled window
+spaced about 120 ms apart relative to its own server estimate. Dashes mean
+unsampled. The 250 ms target is local and applies after convergence.
+
+| Window | Host | Guest | Late viewer |
+|---|---:|---:|---:|
+| Playing | 53.57 | 41.86 | — |
+| Pause | 38.17 | 0 | — |
+| Forward to 36 s | 0 | 0 | — |
+| Back to 4 s | 0 | 0 | — |
+| Late admission | 54.49 | 41.37 | 81.09 |
+| Guest reconnected | 54.63 | 99.32 | 81.06 |
+| Buffer recovery | 57.77 | 56.59 | 61.85 |
+| Rate recovery | 55.92 | 59.55 | — |
+
+- `python3 record_demo.py` produced a silent 11 s paired browser capture.
+  Screenshots, observations and capture are ignored in evidence/. The
+  recording is a separate run, not a simultaneous timing measurement.
+- `python3 party.py` served port 8050. A 390 px Chromium viewport had
+  no horizontal overflow. After leave, GET /health returned zero rooms
+  and zero connections.
+- Earlier labs passed 7, 9, 6 and 14 unittest cases respectively. P0.1
+  check_browser.py used an in-memory URL adjustment to port 45005.
+  P0.3 check_hls_browser.py and P0.4 check_ws_browser.py passed.
+  From experiments, `/tmp/streamx-tools/bin/ruff check .`,
+  `/tmp/streamx-tools/bin/ruff format --check .`,
+  `PYTHONPATH=/tmp/streamx-tools python3 -m mypy --strict .`,
+  `python3 -m compileall -q -x 'node_modules|.venv' .` and Node syntax
+  checks on both new browser scripts passed.
+
+No Windows, Safari, WAN or physical display validation. To roll back,
+stop the server and revert only this lab and documentation. P0.6 local
+synthetic live ingest is proposed, subject to separate approval.
+
+### P0.5 final checkpoint
+
+All 48 Python tests passed (7, 9, 6, 14, 12), along with Node assertions,
+Ruff checks and formatting, strict mypy and Chromium checks for P0.1
+(ephemeral loopback port), P0.3, P0.4 and P0.5. Manual reconnect now waits
+for socket cleanup after explicit leave. The expanded browser test verified
+that reconnect returned to the lobby. Ten two-peer create/join/leave cycles
+ended with zero rooms and zero connections at /health.
+
+Final check_party.py run, maximum absolute error in milliseconds using
+the five-sample method above. Each tab estimates server time independently.
+These settled windows exclude stalls and do not measure display-to-display
+skew or guarantee performance on other networks.
+
+| Window | Host | Guest | Late viewer |
+|---|---:|---:|---:|
+| Playing | 54.85 | 41.34 | — |
+| Paused | 37.16 | 0 | — |
+| Forward and backward seeks | 0 | 0 | — |
+| Late admission | 56.23 | 41.76 | 77.15 |
+| Guest reconnected | 55.66 | 98.59 | 97.25 |
+| Buffer recovery | 55.93 | 55.18 | 60.80 |
+| Rate recovery | 82.28 | 54.59 | — |
+
+A deliberate 1.2 s segment hold caused 1.326 s guest lag at corrective
+seek. A separate 332 ms lag triggered 1.05× playback before returning to 1×.
+PR #4 remained open at validation. Review P0.5 alone against a184e5e.
