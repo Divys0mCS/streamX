@@ -27,3 +27,17 @@ per comparison. The reference costs more space and some players may lack
 lossless H.264 support. Validate with FFprobe and full FFmpeg decoding.
 These settings apply only to the experiment. No platform migration or
 production encoding policy follows from this choice.
+
+## ADR-014 · 2026-12-15 · Accepted for P0.3
+
+Use a single static MPEG-TS VOD playlist and a native-first HTML video player
+with locally pinned HLS.js 1.6.13 (Apache-2.0) for Media Source Extensions.
+This exposes individual HTTP objects without CDN, live or multi-rendition
+complexity. Reuse P0.2's synthetic sources, closed-interval keyframe settings,
+bounded subprocess pattern and per-frame inspection approach. Its six-second
+MP4-specific validator, MOV demuxer and AAC stream copy do not fit independently
+decoded TS files, so the lab has its own local runner and validation rules.
+Use a strict generated playlist profile and fixed HTTP routes. This trades
+general playlist compatibility for explicit reference validation. Verify by
+independent decoding, HTTP tests and Chromium playback through both paths.
+No migrations or production packaging decisions.
