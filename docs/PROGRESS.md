@@ -5,7 +5,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | P0.1 merged, P0.2 complete and provisionally approved |
+| P0 | P0.1 and P0.2 merged, P0.3 provisionally approved |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -71,7 +71,7 @@ Linux x86_64, four CPU quota equivalents, Python 3.12.14, FFmpeg and FFprobe
 
 Windows commands are documented but untested. No observed application blocker.
 To roll back, remove only the P0.2 lab outputs and revert its code and documentation
-changes. P0.3 single-rendition HLS is proposed and requires separate approval.
+changes. P0.3 was the proposed next step at this checkpoint.
 
 Checkpoint after PR #1 merged at 861968a: a fresh run in a temporary directory
 matched every non-timing JSON field. Both Markdown tables matched the original
@@ -79,3 +79,42 @@ JSON, including its original elapsed times. All 16 tests passed again.
 The existing listener on port 8000 returned an empty response, so the browser
 check used a fresh P0.1 server on loopback port 40625 with only the test URL
 adjusted in memory. Playback, pause, both seeks and resume passed.
+
+## 2026-12-15 · P0.3 complete (cloud machine date)
+
+Local phase-0.3 started at ac9e7ba and fast-forwarded to a00ebee. See [instructions](../experiments/03-hls/README.md)
+and ADR-014. Linux, Python 3.12.14, FFmpeg/FFprobe 7.1.5, Playwright 1.62.0,
+Chromium 156. In experiments/03-hls:
+
+- Installed the approved hls.js 1.6.13 from registry.npmjs.org using
+  `npm install --cache /tmp/streamx-npm --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --fetch-retries=1`.
+  The default npm cache was unavailable. Verified the lock with
+  `npm ci --offline --cache /tmp/streamx-npm --ignore-scripts --no-audit --no-fund`.
+- `python3 pack.py` twice produced four independent two-second H.264/AAC
+  segments. In sequence 0–3, sizes were 196836, 209996, 198716 and 209244
+  bytes. First-frame keyframe PTS values were 1.483333, 3.483333, 5.483333
+  and 7.483333 seconds. Each had 48 video frames. Both tracks decoded.
+- `python3 -m unittest -v` passed 6 P0.3, 9 P0.2 and 7 P0.1 tests when
+  run in each lab directory. P0.1 Chromium regression passed with the same
+  browser script pointed in memory at a fresh loopback server on port 37511.
+- `python3 serve.py` served the lab on loopback port 8030.
+  `python3 check_hls_browser.py` used a separate ephemeral server. Both
+  native and local HLS.js playback passed duration, pause, volume, seeks to
+  6.25 and 1 seconds, resume and end. The fallback test overrides only the
+  browser's native HLS capability answer. Each path fetched index.m3u8 and
+  all four TS files with 200. Native requested part00.ts twice. Native
+  error tests showed alerts on malformed manifest (422) and missing first
+  segment (404). Tests used isolated route overrides. No real assets changed.
+- `node --check player.js`, Ruff lint/format, strict mypy and compileall
+  passed. Windows and Safari remain untested. No known blocking defect.
+
+Rollback by stopping the server and reverting just this lab and its docs.
+P0.4 WebSocket fundamentals requires separate approval.
+
+Final checkpoint: all 22 Python tests, P0.1 Chromium playback on an ephemeral
+loopback port, both HLS playback paths and the native failure checks passed
+again. A clean offline npm ci in a temporary directory reproduced the served
+HLS.js bundle byte for byte. Verified Apache-2.0 in the installed license.
+`npm audit --registry=https://registry.npmjs.org --cache /tmp/streamx-npm --ignore-scripts --json`
+reported zero known vulnerabilities for this npm dependency tree. This check
+does not cover system tools, Python packages or unpublished vulnerabilities.

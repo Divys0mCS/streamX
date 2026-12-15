@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>streamX · HLS lab</title>
+<style>
+body{margin:5vh auto;padding:0 4%;max-width:960px;background:#101824;color:#ecf5fe;font:16px/1.5 system-ui}
+small,output{color:#7ce5ce}h1{margin:.25em 0 .6em}main{display:grid;grid-template-columns:2fr 1fr;gap:1.4rem}
+video{width:100%;background:black;aspect-ratio:16/9}section{min-width:0}
+aside{padding:1rem;background:#1b293c;border-radius:.6rem}h2{font-size:1rem;margin:0}
+ol{font:14px/1.7 monospace;overflow:auto;height:16rem;padding-left:1.6rem}
+[role=alert]{color:#ffbba2}button{padding:.6rem 1rem} :focus-visible{outline:3px solid #7ce5ce}
+@media(max-width:720px){main{display:block}}
+</style>
+<small>STREAMX / LAB 03 · VOD</small>
+<h1>HTTP Live Streaming</h1>
+<main>
+<section>
+<video controls playsinline preload="auto" aria-label="Moving pattern and 440 Hz tone"></video>
+<output id="time"></output>
+<p id="error" role="alert"></p>
+<button hidden>Reload player</button>
+<p>Start at low volume. Pause, seek to 6 seconds, then back to 1. Watch how the buffer changes.</p>
+</section>
+<aside><h2>Playback diagnostics</h2>
+<small id="mode"></small>
+<p id="buffer">Waiting for media</p>
+<ol aria-label="Requests and events"></ol></aside>
+</main>
+<script src="/player.js"></script>
+</html>
