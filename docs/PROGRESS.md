@@ -1,11 +1,11 @@
 # Development progress
 
-Status at handoff: architecture planned, no implementation verified. Eraser reference exists; all application code, tests, infrastructure and deployment remain to be implemented. Do not claim previous code or tests exist. If repository inspection finds existing work, reconcile this status with evidence.
+Original handoff (historical): architecture planned, no implementation verified. Eraser reference exists; all application code, tests, infrastructure and deployment remain to be implemented. Do not claim previous code or tests exist. If repository inspection finds existing work, reconcile this status with evidence.
 
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | Not started; P0.1 authorized by initial prompt when sent |
+| P0 | P0.1 complete, provisionally approved |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -13,11 +13,39 @@ Status at handoff: architecture planned, no implementation verified. Eraser refe
 | P5 | Planned, not authorized |
 | P6 | Planned, not authorized |
 
-## Active milestone record
-- Milestone: P0.1 — HTTP progressive playback lab.
-- Implementation: none verified.
-- Tests: none run.
-- Blockers: environment/runtime availability unknown.
-- Next: inspect repository, implement only authorized milestone, run checks, document and stop.
+## 2026-12-15 · P0.1 complete (cloud machine date)
 
-Append dated milestone reports with exact commands and results, decisions, remaining manual checks, and proposed next milestone. Never mark complete until acceptance criteria are evidenced; a partially verified milestone remains partial.
+Started from the specification at 21d11d9 on a local phase-0.1 branch.
+See [lab instructions](../experiments/01-http-video/README.md) for exact
+generation, startup, HTTP examples and manual checks. No architecture change.
+This exercises the media plane under ADR-002 and ADR-004.
+
+From experiments/01-http-video on Linux, Python 3.12.14 and FFmpeg 7.1.5
+generated the 289,537-byte synthetic MP4 using the documented POSIX command.
+The output size may vary by encoder build.
+
+- `python3 -m unittest -v` passed 7 tests, zero failures or skips. Full GET
+  matched the file. HEAD reported 289537 with no body. Six single ranges
+  returned 206 with exact slices, including bytes 8-31/289537 (24 bytes).
+  Seven invalid or unsupported cases returned 416 with bytes */289537.
+  Page, missing media and invalid paths behaved as expected.
+- `python3 server.py` and, separately, `python3 check_browser.py` passed
+  with Playwright 1.62.0 and Chromium 156.0.8078.79. Page GET returned 200.
+  Chromium requested bytes=0- and bytes=262144- and received 206 headers
+  for bytes 0-289536/289537 and bytes 262144-289536/289537 respectively.
+  Both appeared before pause. Playback paused at 0.3123 s in one run,
+  sought to 7 s then 2 s and resumed without further requests.
+  Headers alone do not establish how many bytes arrived before first frame.
+- `python3 -m compileall -q .` and `/tmp/streamx-tools/bin/ruff check .` passed.
+  Strict mypy initially flagged an indirect test import. After importing
+  ThreadingHTTPServer directly, all three files passed
+  `PYTHONPATH=/tmp/streamx-tools python3 -m mypy --strict .`.
+  Temporary tools installed with
+  `python3 -m pip install --no-cache-dir --target /tmp/streamx-tools ruff==0.11.12 mypy==1.16.0`.
+
+No known blocking application defects. Cloud checks used headless Linux only.
+Windows, manual keyboard controls and throttled first-frame timing remain unverified.
+Rollback by stopping the process, removing the generated lab fixture and
+reverting only the P0.1 file changes. No migrations or deployed resources.
+Next proposed milestone is P0.2, the FFmpeg inspection and transcoding lab,
+pending explicit authorization.

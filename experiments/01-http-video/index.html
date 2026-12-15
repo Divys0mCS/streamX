@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progressive MP4 lab</title>
+<style>
+  body { max-width: 42rem; margin: 6vh auto; padding: 1rem; font: 1.1rem/1.5 system-ui; background: #101928; color: #f4f8ff; }
+  video { width: 100%; background: black; }
+  video:focus-visible { outline: 3px solid #71e9ca; }
+  small { color: #71e9ca; }
+</style>
+<small>STREAMX / LAB 01</small>
+<h1>Progressive MP4 playback</h1>
+<video controls preload="metadata" aria-label="Silent moving test pattern" src="/clip.mp4"></video>
+<p role="alert"></p>
+<p>Play this silent 10-second clip. Pause, jump to 7 seconds, then back to 2. Watch the Network panel for requests to <code>clip.mp4</code>.</p>
+<script>
+  const video = document.querySelector("video");
+  function showError() {
+    document.querySelector("[role=alert]").textContent =
+      "Playback failed. Check that clip.mp4 was generated, the server is running and your browser supports H.264.";
+  }
+  video.addEventListener("error", showError);
+  if (video.error) showError();
+</script>
+</html>
