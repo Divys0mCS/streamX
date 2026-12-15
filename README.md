@@ -1,12 +1,12 @@
 # Streaming Platform — engineering handoff
 
-Working title: Streaming Platform (rename later). [P0.1 progressive MP4 lab](experiments/01-http-video/README.md) implemented and tested locally. The platform remains in design.
+Working title: Streaming Platform (rename later). [P0.1 progressive MP4 lab](experiments/01-http-video/README.md) and [P0.2 FFmpeg lab](experiments/02-ffmpeg/README.md) implemented and tested locally. The platform remains in design.
 
 ## Goal
 Learn and build an OTT-style web platform for authorized movies, series and live channels, with HTTP-based adaptive media delivery and independent WebSocket real-time controls.
 
 ## Start here
-1. Follow the lab link above to generate the synthetic clip, test and run the player.
+1. Follow the lab links above to generate the synthetic clip, test and run the player.
 2. Review [progress](docs/PROGRESS.md) and the original P0.1 brief in START_CODEX.md.
 3. Follow the milestone gates in `docs/ROADMAP.md`. After reviewing each milestone, explicitly authorize the next one using `NEXT_MILESTONE.md`.
 4. Keep generated videos, secrets, dependency directories, and runtime artifacts out of Git.

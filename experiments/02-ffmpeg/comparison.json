@@ -1,0 +1,306 @@
+{
+  "system": "Linux x86_64, Python 3.12.14",
+  "tools": [
+    "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers"
+  ],
+  "decode": "all passed",
+  "files": [
+    {
+      "name": "source",
+      "seconds": 0.653,
+      "ratio": 1.0,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1920,
+      "height": 1080,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 20609942,
+      "total_bps": 27479922,
+      "video_bps": 27377290,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "1080p-crf23",
+      "seconds": 1.279,
+      "ratio": 5.44,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1920,
+      "height": 1080,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 3785499,
+      "total_bps": 5047332,
+      "video_bps": 4943616,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "720p-crf23",
+      "seconds": 0.634,
+      "ratio": 19.01,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1280,
+      "height": 720,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 1084356,
+      "total_bps": 1445808,
+      "video_bps": 1341794,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "480p-crf23",
+      "seconds": 0.449,
+      "ratio": 44.91,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 854,
+      "height": 480,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 458945,
+      "total_bps": 611926,
+      "video_bps": 507870,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "720p-crf18",
+      "seconds": 0.857,
+      "ratio": 9.58,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1280,
+      "height": 720,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 2152091,
+      "total_bps": 2869454,
+      "video_bps": 2765440,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "720p-crf30",
+      "seconds": 0.92,
+      "ratio": 45.99,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1280,
+      "height": 720,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 448106,
+      "total_bps": 597474,
+      "video_bps": 493460,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "720p-800k",
+      "seconds": 0.6,
+      "ratio": 30.48,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1280,
+      "height": 720,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 676262,
+      "total_bps": 901682,
+      "video_bps": 797669,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    },
+    {
+      "name": "720p-2400k",
+      "seconds": 0.706,
+      "ratio": 10.92,
+      "container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "brand": "isom",
+      "streams": 2,
+      "video": "h264",
+      "audio": "aac",
+      "width": 1280,
+      "height": 720,
+      "fps": 24.0,
+      "duration": 6.0,
+      "video_seconds": 6.0,
+      "audio_seconds": 6.0,
+      "sample_rate": 48000,
+      "bytes": 1887132,
+      "total_bps": 2516176,
+      "video_bps": 2412162,
+      "audio_bps": 96361,
+      "frames": 144,
+      "keyframes": [
+        0,
+        48,
+        96
+      ],
+      "key_seconds": [
+        0.0,
+        2.0,
+        4.0
+      ],
+      "gop_frames": [
+        48,
+        48,
+        48
+      ]
+    }
+  ]
+}
