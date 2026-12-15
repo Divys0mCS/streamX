@@ -41,3 +41,20 @@ Use a strict generated playlist profile and fixed HTTP routes. This trades
 general playlist compatibility for explicit reference validation. Verify by
 independent decoding, HTTP tests and Chromium playback through both paths.
 No migrations or production packaging decisions.
+
+## ADR-015 · 2026-12-15 · P0.4 local WebSocket lab
+
+Use one loopback FastAPI/Uvicorn process and in-memory membership. Give each
+peer a bounded FIFO and its own writer so a slow send cannot delay fan-out.
+Disconnect congested peers instead of retaining an unlimited backlog.
+Use correlated application heartbeat events to detect a stalled client
+event loop. Reconnect with jitter and assign a new connection ID. Messages
+can be missed during outages. This educational /ws protocol stays separate
+from proposed authenticated room APIs and HTTP media. No data migration.
+Validate with real loopback clients, controlled queue tests and two Chromium
+contexts. No production protocol or infrastructure change.
+
+ADR-015 implementation detail: use strict Pydantic schemas for incoming
+events. Measure an application's round trip on one browser clock by matching
+the sender and request ID of the broadcast echo. This adds no protocol event,
+requires no clock synchronization and makes no delivery claim about peers.

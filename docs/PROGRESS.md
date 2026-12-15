@@ -5,7 +5,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | P0.1 and P0.2 merged, P0.3 provisionally approved |
+| P0 | P0.1–P0.3 merged, P0.4 provisionally approved |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -109,7 +109,7 @@ Chromium 156. In experiments/03-hls:
   passed. Windows and Safari remain untested. No known blocking defect.
 
 Rollback by stopping the server and reverting just this lab and its docs.
-P0.4 WebSocket fundamentals requires separate approval.
+P0.4 was authorized separately after this checkpoint.
 
 Final checkpoint: all 22 Python tests, P0.1 Chromium playback on an ephemeral
 loopback port, both HLS playback paths and the native failure checks passed
@@ -118,3 +118,47 @@ HLS.js bundle byte for byte. Verified Apache-2.0 in the installed license.
 `npm audit --registry=https://registry.npmjs.org --cache /tmp/streamx-npm --ignore-scripts --json`
 reported zero known vulnerabilities for this npm dependency tree. This check
 does not cover system tools, Python packages or unpublished vulnerabilities.
+
+## 2026-12-15 · P0.4 complete (cloud machine date)
+
+Local phase-0.4 started at b5076a9 and fast-forwarded to 215d3ea. See the [WebSocket lab](../experiments/04-websocket/README.md)
+and ADR-015. Linux, Python 3.12.14, Chromium 156. Existing local dependencies
+were sufficient. No remote services or media integration.
+
+- In experiments/04-websocket, `python3 app.py` and
+  `curl -fsS http://127.0.0.1:8040/health` returned status ok and zero clients.
+- `python3 -m unittest -v` in each lab passed 7, 9, 6 and 14 tests respectively.
+  P0.4 included eleven loopback integration cases, a duplicate registration test and two simulated
+  writer/queue cases. Shutdown returned 1012 and stale cleanup returned 4001.
+- `python3 check_ws_browser.py` captured three 101 upgrades on loopback
+  port 53239 with WebSocket version 13. Both contexts exchanged messages.
+  Dropping a pong triggered close 4001, a scheduled 266 ms retry and a fresh
+  ID. A new message arrived after reconnect. User close 1000 stayed closed
+  for the 1.1-second observation window. Test timing uses a 900 ms heartbeat.
+- The two browser contexts measured 12.00 ms and 13.20 ms for individual
+  application echo round trips. The inspector, clear control, malformed
+  message handling, literal HTML display and a 390 px layout were checked.
+  Screenshots are regenerated in the ignored lab screenshots directory.
+- P0.1 browser script passed against a temporary server on port 43633
+  with only its URL adjusted in memory. P0.3 `python3 check_hls_browser.py`
+  passed native playback, HLS.js and both controlled failure cases.
+- From experiments, `/tmp/streamx-tools/bin/ruff check .`,
+  `/tmp/streamx-tools/bin/ruff format --check .`,
+  `PYTHONPATH=/tmp/streamx-tools python3 -m mypy --strict .`,
+  `python3 -m compileall -q -x 'node_modules|.venv' .` and
+  `node --check 04-websocket/client.js` passed.
+
+Windows setup and other browsers remain unverified. No blocking application
+defect observed. Stop the process and revert only this lab and documentation
+to roll back. P0.5 synchronized playback requires separate approval.
+
+Final checkpoint after PR #3 merged: all 36 tests and the P0.1, P0.3 and
+P0.4 browser checks passed again. P0.4 recorded 13.40 ms and 14.60 ms echo
+round trips and a scheduled 468 ms retry. A separate 30-iteration check
+cancelled sessions with blocked test readers and writers. Each removed its
+peer, awaited close once and restored the baseline asyncio task set.
+
+`python3 -m pip check` passed. The 17 Linux pins matched installed versions.
+PyPI release JSON listed no active advisories for the 18 pinned versions,
+including Windows-only Colorama. This metadata check excludes unpublished
+issues, browser binaries and OS packages. Windows was not run.
