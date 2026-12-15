@@ -5,7 +5,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | P0.1 complete, provisionally approved |
+| P0 | P0.1 merged, P0.2 complete and provisionally approved |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -47,5 +47,35 @@ No known blocking application defects. Cloud checks used headless Linux only.
 Windows, manual keyboard controls and throttled first-frame timing remain unverified.
 Rollback by stopping the process, removing the generated lab fixture and
 reverting only the P0.1 file changes. No migrations or deployed resources.
-Next proposed milestone is P0.2, the FFmpeg inspection and transcoding lab,
+At P0.1 handoff the proposed next step was P0.2,
 pending explicit authorization.
+
+## 2026-12-15 · P0.2 complete (cloud machine date)
+
+Based on P0.1 commit 2aad732. See the [lab](../experiments/02-ffmpeg/README.md),
+[measurements](../experiments/02-ffmpeg/comparison.md) and ADR-013.
+Linux x86_64, four CPU quota equivalents, Python 3.12.14, FFmpeg and FFprobe
+7.1.5 with libx264 and AAC. From experiments/02-ffmpeg:
+
+- `python3 lab.py` generated one 1080p source and seven H.264/AAC MP4 variants.
+  All eight passed FFprobe metadata checks and full audio/video decoding.
+  Each had 144 frames at 24 fps over six seconds and three 48-frame GOPs.
+  At 720p, CRF 18 used 2,152,091 bytes and CRF 30 used 448,106 bytes.
+  These are size observations only. No visual quality metric was measured.
+- `python3 -m unittest -v` passed 9 tests including fresh decode checks.
+  `/tmp/streamx-tools/bin/ruff check .` and
+  `PYTHONPATH=/tmp/streamx-tools python3 -m mypy --strict .` passed.
+- From experiments/01-http-video, `python3 -m unittest -v` passed 7 tests.
+  With the local server running, `python3 check_browser.py` verified
+  playback, pause, two seeks and resume. P0.1 files remain unchanged.
+
+Windows commands are documented but untested. No observed application blocker.
+To roll back, remove only the P0.2 lab outputs and revert its code and documentation
+changes. P0.3 single-rendition HLS is proposed and requires separate approval.
+
+Checkpoint after PR #1 merged at 861968a: a fresh run in a temporary directory
+matched every non-timing JSON field. Both Markdown tables matched the original
+JSON, including its original elapsed times. All 16 tests passed again.
+The existing listener on port 8000 returned an empty response, so the browser
+check used a fresh P0.1 server on loopback port 40625 with only the test URL
+adjusted in memory. Playback, pause, both seeks and resume passed.

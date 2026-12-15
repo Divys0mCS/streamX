@@ -16,3 +16,14 @@
 | ADR-012 | No paid infrastructure or deployment by default | Avoid unexpected costs and public exposure; user approves changes. |
 
 These are proposed baseline choices from the architecture discussion. For changes, append ADR with date, status, context, alternatives, decision, consequences, testing/migration and approval if consequential. Do not overwrite decision history. Unknowns: final brand, exact runtime versions, production concurrency, region, budget, licensing terms, CDN/DRM vendors, retention and SLOs; resolve only when needed. 
+
+## ADR-013 · 2026-12-15 · Accepted for P0.2 only
+
+Use one lossless x264 video reference and one AAC encode for the synthetic lab.
+A lossy reference could introduce artifacts before comparison. Re-encoding
+audio or chaining resized outputs would add variables. Encode every variant
+from the reference, copy AAC, fix the GOP and preset, and vary one setting
+per comparison. The reference costs more space and some players may lack
+lossless H.264 support. Validate with FFprobe and full FFmpeg decoding.
+These settings apply only to the experiment. No platform migration or
+production encoding policy follows from this choice.
