@@ -9,4 +9,5 @@ uvicorn.run(
     port=settings.port,
     log_level=settings.log_level.lower(),
     access_log=False,
+    proxy_headers=False,
 )

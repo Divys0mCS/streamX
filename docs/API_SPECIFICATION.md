@@ -92,3 +92,15 @@ HTTP 503 returns status not_ready and a database value of unconfigured,
 unavailable or migration_required. Liveness endpoints remain independent.
 Readiness responses omit connection details and are not cached. The
 diagnostics page fetches live state server-side.
+
+## P1.3 implemented account routes
+
+Under /api/v1, register accepts email, display_name and password and returns
+202 with status accepted. Login accepts email and password, starts a
+session and returns a profile. GET /auth/me returns the current profile.
+GET /auth/csrf returns a transient CSRF token. PATCH /users/me updates
+display_name. POST /auth/logout and /auth/logout-all return 204. GET
+/auth/admin-check requires the admin role. Account routes are served by
+the same-origin browser proxy. 401 signifies a missing session or invalid
+credentials, 403 a CSRF or role rejection, 413 a body limit, 422 invalid
+fields, 429 rate limiting and 503 dependency unavailability.

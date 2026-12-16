@@ -26,12 +26,13 @@ jobs:
           docker run --rm -d --name streamx-ci-pg \
             -p 127.0.0.1:15432:5432 -e POSTGRES_USER=streamx \
             -e POSTGRES_PASSWORD="$pg_password" -e POSTGRES_DB=streamx_test postgres:17.10-bookworm
-          trap 'docker stop streamx-ci-pg' EXIT
           for attempt in {1..30}; do
             if docker exec streamx-ci-pg pg_isready -h 127.0.0.1 -U streamx -d streamx_test; then break; fi
             sleep 1
           done
           STREAMX_TEST_DATABASE_URL="postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_test" uv run pytest -q
+          docker exec streamx-ci-pg createdb -U streamx streamx_ci_browser
+          echo "STREAMX_DATABASE_URL=postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_ci_browser" >> "$GITHUB_ENV"
       - name: Web checks and build
         working-directory: apps/web
         run: |
@@ -42,7 +43,8 @@ jobs:
       - name: Browser smoke test
         run: |
           (cd apps/api && uv run playwright install --with-deps chromium)
-          (cd apps/api && exec uv run python -m app) &
+          (cd apps/api && uv run alembic upgrade head)
+          (cd apps/api && STREAMX_COOKIE_SECURE=0 exec uv run python -m app) &
           api=$!
           (cd apps/web && exec npm run start) &
           web=$!
@@ -50,3 +52,7 @@ jobs:
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:8100/health
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:3000/
           apps/api/.venv/bin/python apps/web/tests/browser.py
+          apps/api/.venv/bin/python apps/web/tests/auth_browser.py
+      - name: Stop CI database
+        if: always()
+        run: docker stop streamx-ci-pg || true

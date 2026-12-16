@@ -12,10 +12,11 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, inspect, insert, select, text, update
+from sqlalchemy import Engine, func, insert, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.models import LoginSession, Role, User  # noqa: F401
 from app.db.models import (
     Base,
     Episode,
@@ -92,7 +93,7 @@ def test_migrations_and_connection(engine: Engine) -> None:
     with engine.connect() as connection:
         assert (
             connection.scalar(text("SELECT version_num FROM alembic_version"))
-            == "0001_catalogue"
+            == "0002_identity"
         )
         assert connection.scalar(text("SELECT current_database()")).endswith("_test")
 

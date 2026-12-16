@@ -247,3 +247,17 @@ Introspected from PostgreSQL 17.10 at Alembic revision `0001_catalogue`. FK arro
 - Index · ix_titles_original_language (original_language)
 - Index · ix_titles_recent (added_on, id)
 - Index · ix_titles_release_year (release_year)
+
+## Identity extension · 0002_identity
+
+- roles · slug varchar(16) primary key with CHECK user or admin.
+- users · UUID primary key, unique canonical email varchar(254), display name
+  varchar(80), password hash varchar(255), role varchar(16) FK to roles
+  (RESTRICT), status varchar(16) with active/disabled check, UTC created,
+  updated and nullable last login timestamps. Email and display name
+  have canonical form and nonblank checks.
+- login_sessions · UUID primary key, user UUID FK (CASCADE), unique
+  32-byte token digest, UTC created, updated, last-active, absolute
+  expiration and nullable revoked timestamps. Timestamp checks enforce
+  expiration after creation and activity/revocation at or after creation.
+  Indexes cover owner, absolute expiration and last activity plus ID.

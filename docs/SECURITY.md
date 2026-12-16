@@ -16,3 +16,9 @@ P2: private buckets, constrained signed upload, ownership, quotas, object valida
 
 ## Test cases
 Unauthenticated and cross-user media/metadata access denied; expired/revoked sessions denied; role escalation rejected; CSRF and disallowed origin rejected; traversal/invalid path denied; secret redaction; invalid range safe; malformed uploads bounded; WS unauthorized commands, oversized events, reconnect after revocation; cache entitlement isolation; recovery drills. Test on own environment only. Document known limitations and do not claim production readiness from a local MVP.
+
+P1.3 implements the local account threat model, credential and cookie
+handling, CSRF validation, process-local request limits and role
+revocation described in [authentication](AUTHENTICATION.md). Email
+verification, reset, distributed rate limits, deployment TLS and
+monitoring are outside this local milestone.

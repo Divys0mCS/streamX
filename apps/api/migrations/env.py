@@ -2,6 +2,7 @@ import os
 
 from alembic import context
 
+from app.auth.models import LoginSession, Role, User  # noqa: F401
 from app.db.models import Base
 from app.db.session import database_url, engine_for
 

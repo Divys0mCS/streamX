@@ -39,3 +39,14 @@ button,summary{cursor:pointer}
 footer{display:flex;flex-wrap:wrap;gap:1.1rem;padding:1.5rem 5vw;border-top:1px solid var(--line);font-size:.85rem}
 @media(max-width:680px){header{display:block}nav{gap:.65rem;margin-top:.6rem}.hero-copy{padding:2rem 5vw}.shelves{gap:1.8rem}.poster-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.card-copy{padding:.55rem}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+.account-panel{width:min(100% - 2rem,30rem);margin:clamp(1.5rem,6vw,5rem) auto;padding:clamp(1rem,4vw,2rem);background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.account-panel h1{font-size:clamp(2rem,6vw,3rem)}
+.account-panel form,.account-panel form label{display:grid;gap:.5rem}
+.account-panel form{gap:1rem;margin:1rem 0}
+.account-panel input{width:100%;min-height:44px;background:#110f10}
+.account-panel p,.account-panel dl{margin:.75rem 0}
+.account-panel dt{color:var(--muted);font-size:.83rem}
+.account-panel dd{overflow-wrap:anywhere;margin-bottom:.6rem}
+.account-panel a:not(.button),.account-panel [role=alert]{color:#ff9a9b}
+.account-panel .reveal{text-align:left;text-decoration:underline;min-height:44px}
+.account-panel button:disabled{cursor:wait;opacity:.65}

@@ -254,3 +254,14 @@ docker compose -f infrastructure/compose.yaml exec -T postgres pg_restore -U str
 Protect backups like database data. Use Ctrl+C for native services or
 Compose down for containers. Windows commands are documented, with
 validation performed on Linux.
+
+## P1.3 authentication
+
+Read [authentication](AUTHENTICATION.md#reproduction-and-testing) after
+setting up PostgreSQL. On Linux run
+`STREAMX_COOKIE_SECURE=0 uv run --locked python -m app` in apps/api
+after applying the migration. In PowerShell set
+`$env:STREAMX_COOKIE_SECURE = "0"` before running the same uv command.
+For an alternate web port set STREAMX_ORIGINS to its exact loopback
+origin before starting the API. Keep the browser on a single hostname.
+Open /register on the Next.js server to create a fictional account.

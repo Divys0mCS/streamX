@@ -410,3 +410,40 @@ metadata. Local credentials, environment overrides, backups, caches
 and generated evidence remain outside Git. Docker database-only
 operation was verified previously. Full application image builds and
 Windows reproduction remain unverified.
+
+## P1.3 authentication and secure sessions
+
+Based on merged P1.2 at 67ca435. The six Phase 0 labs, P1.1 catalogue
+source and P1.2 initial migration are unchanged. Alembic 0002_identity
+upgraded the seeded PostgreSQL 17.10 development database with all 14
+titles preserved. Disposable testing exercised empty upgrade, downgrade,
+re-upgrade and drift checks. See ADR-020 and AUTHENTICATION.md.
+
+All 89 Python tests passed (54 Phase 0 and 35 API, including seven new
+identity cases). Phase 0 Chromium regressions and Node synchronization
+assertions passed. Chromium catalogue and authentication workflows passed
+against real local services. The auth run exercised independent sessions,
+profile changes, reload, logout-all, public browsing and mobile layout.
+The silent recording is 37 seconds. P0.1 browser verification used an
+ephemeral loopback port.
+
+PyPI metadata reported no active advisories for the 42 locked registry
+releases. This excludes native binaries, operating systems and container
+images. Docker Compose configuration was checked. Full application
+container builds, Windows execution and CI for these uncommitted changes
+remain unverified. The Starlette TestClient deprecation warning persists.
+The cloud has no configured HTTP preview port or SSH forwarding tool.
+
+### P1.3 final checkpoint
+
+Re-ran all 89 Python tests on the P1.3 branch based on main at 67ca435.
+A disposable seeded PostgreSQL database preserved the complete 14-title
+row set through 0001 → 0002 → 0001 → 0002, with no schema drift. The
+production build, lint, type checks and Chromium account and catalogue
+flows passed. Phase 0 browser checks passed, with P0.5 and P0.6 rerun
+serially after timing failures in the concurrent run. The original
+experiment sources remain unchanged.
+
+Reviewed the staged source and the recording capture flow. Checked
+screenshots and one recording frame per second with OCR for credential
+patterns. No matches were found. See AUTHENTICATION.md for audit scope.
