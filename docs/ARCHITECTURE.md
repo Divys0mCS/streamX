@@ -66,3 +66,10 @@ uncommitted work. Write handlers own explicit transactions before sending
 a response. Alembic and the seed use separate short-lived engines.
 Liveness remains independent of PostgreSQL. Readiness checks connectivity
 and the expected Alembic head. The web catalogue still uses P1.1 fixtures.
+
+## P1.3 account boundary
+
+The same-origin Next.js account proxy forwards allowlisted operations
+to FastAPI. The database engine and session factory also serve identity.
+Account management uses opaque HttpOnly credentials and server-side
+sessions, independent of the public fixture catalogue.

@@ -15,9 +15,6 @@ const catalogues = {
 const placeholders:Record<string,[string,string]>={
  'live-tv':['Live TV','Live television integration is planned for Phase 4.'],
  watchlist:['Watchlist','Saving titles will be available with account support.'],
- profile:['Profile','Profiles and viewing preferences will be available with accounts.'],
- login:['Log in','Authentication is planned for P1.3.'],
- register:['Create an account','Registration is planned for P1.3.'],
 };
 type Props={params:Promise<{route:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>};
 export default async function Route({params,searchParams}:Props){

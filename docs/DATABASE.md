@@ -129,3 +129,7 @@ P1.3 can add identity and session tables without coupling identity to
 the catalogue. P1.4 owns catalogue query contracts and replacing the
 frontend fixture adapter. Asset publication, progress and watchlist
 remain later work under their existing gates.
+
+P1.3 implements the identity tables through Alembic 0002_identity.
+See [identity and session schema](AUTHENTICATION.md#identity-and-persistence).
+The earlier conceptual sessions table is realized as login_sessions.

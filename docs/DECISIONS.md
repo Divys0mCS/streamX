@@ -117,3 +117,12 @@ playable check. Use stable UUIDv5 mappings to refresh the fictional seed
 transactionally. Tests run on a distinct, empty PostgreSQL database
 with an explicit _test suffix. Health checks retain application
 liveness independent of database readiness.
+
+## ADR-020 · P1.3 account and session boundary
+
+Use Argon2id to hash passwords and store digests of random session
+credentials in PostgreSQL. Keep credentials in HttpOnly cookies.
+A same-origin Next.js proxy forwards allowlisted operations. Require
+origin validation and CSRF tokens before state changes, including login.
+Server-side roles remain independent of browser presentation. Role
+changes revoke credentials, requiring fresh authentication.

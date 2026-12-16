@@ -3,6 +3,7 @@ services:
     build: ../apps/api
     environment:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
+      STREAMX_COOKIE_SECURE: ${STREAMX_COOKIE_SECURE:-1}
     ports:
       - "127.0.0.1:8100:8100"
     healthcheck:

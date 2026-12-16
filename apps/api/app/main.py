@@ -12,13 +12,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator
-from starlette.exceptions import HTTPException
-from starlette.middleware.cors import CORSMiddleware
-
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
+from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
 
+from .auth.routes import router_for
+from .auth.security import AuthError
 from .db.session import engine_for
 
 logger = logging.getLogger("uvicorn.error")
@@ -89,6 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
 
+    app.include_router(router_for(config.origins))
+
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
         return JSONResponse(
             status_code=status,
@@ -106,12 +109,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         request.state.request_id = uuid4().hex
+        account_path = request.url.path.startswith(("/api/v1/auth/", "/api/v1/users/"))
+        size = request.headers.get("content-length", "")
         try:
-            response = await call_next(request)
+            if (
+                account_path
+                and request.method in {"POST", "PATCH"}
+                and (
+                    not size.isascii()
+                    or not size.isdigit()
+                    or len(size) > 4
+                    or int(size) > 4096
+                )
+            ):
+                response: Response = error(
+                    request,
+                    413,
+                    "BODY_LIMIT",
+                    "Account requests require a bounded body.",
+                )
+            else:
+                response = await call_next(request)
         except Exception:
-            logger.exception("API request failed (%s)", request.state.request_id)
+            logger.error("API request failed (%s)", request.state.request_id)
             response = error(request, 500, "INTERNAL_ERROR", "Unexpected service error")
         response.headers["X-Request-ID"] = request.state.request_id
+        if account_path:
+            response.headers["Cache-Control"] = "no-store"
         logger.log(
             getattr(logging, config.log_level),
             json.dumps(
@@ -132,6 +156,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Accept"],
         expose_headers=["X-Request-ID"],
     )
+
+    @app.exception_handler(AuthError)
+    async def auth_error(request: Request, exc: AuthError) -> JSONResponse:
+        response = error(request, exc.status, exc.code, exc.message)
+        if exc.status == 429:
+            response.headers["Retry-After"] = "60"
+        return response
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
@@ -162,7 +193,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0001_catalogue"]:
+                        if revisions == ["0002_identity"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

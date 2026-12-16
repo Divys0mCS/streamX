@@ -42,3 +42,6 @@ The P1.1 application lives in apps/web and apps/api. See [local development](doc
 P1.2 adds the local PostgreSQL catalogue schema and Alembic workflow.
 See the [database design](docs/DATABASE.md) and
 [local PostgreSQL setup](docs/LOCAL_DEVELOPMENT.md#p12-postgresql).
+
+P1.3 adds local accounts, profiles and persistent sessions.
+See [authentication setup and design](docs/AUTHENTICATION.md).
