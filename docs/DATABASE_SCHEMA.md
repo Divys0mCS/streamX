@@ -261,3 +261,15 @@ Introspected from PostgreSQL 17.10 at Alembic revision `0001_catalogue`. FK arro
   expiration and nullable revoked timestamps. Timestamp checks enforce
   expiration after creation and activity/revocation at or after creation.
   Indexes cover owner, absolute expiration and last activity plus ID.
+
+## P1.4 catalogue visibility · 0003_public_catalogue
+
+| Table | Added column | Definition |
+|---|---|---|
+| titles | published | boolean NOT NULL DEFAULT false |
+| episodes | synopsis | nullable varchar |
+| episodes | duration_ms | nullable integer with CHECK value is null or greater than zero |
+
+No existing table keys or indexes changed. Downgrade removes these
+columns and the new duration check. Preserve a backup before downgrading
+a database with publication changes or populated episode metadata.

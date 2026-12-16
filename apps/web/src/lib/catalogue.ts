@@ -1,3 +1,4 @@
+// P1.2 seed export and fixture parity tests only. Runtime discovery uses catalogue-api.ts.
 export const genres = ['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','History','Horror','Mystery','Romance','Science Fiction','Thriller','War','Western','Music','Sport','Biography'];
 export const key = (text: string) => text.toLowerCase().replaceAll(' ', '-');
 
@@ -37,34 +38,3 @@ export const titles: Title[] = seeds.map(([title, description, type, industry, l
 }));
 
 export const labels: Record<string,string> = {bollywood:'Bollywood',hollywood:'Hollywood','tamil-cinema':'Tamil cinema','korean-cinema':'Korean cinema',in:'India',us:'United States',kr:'South Korea',movie:'Movie',series:'Web series',tv:'TV show'};
-export const label = (value:string) => labels[value] ?? genres.find(g=>key(g)===value) ?? value.charAt(0).toUpperCase()+value.slice(1);
-export const sortOptions = {popular:'Popularity',added:'Recently added',latest:'Latest release',oldest:'Oldest release',rated:'Highest rated',az:'Title A–Z',za:'Title Z–A'};
-export const fields = {industry:'Film industry',language:'Original language',year:'Release year',from:'From year',to:'To year',type:'Content type',country:'Production country'};
-export type Field = keyof typeof fields;
-export function options(field:Field):string[] {
- const column = field==='from'||field==='to' ? 'year' : field;
- return [...new Set(titles.map(t=>String(t[column])))].sort();
-}
-type Query = Record<string,string|string[]|undefined>;
-export function parse(query:Query) {
- const value = (name:string) => typeof query[name]==='string' ? query[name] : '';
- const selected = [...new Set(value('genres').slice(0,512).split(',').filter(g=>genres.some(x=>key(x)===g)))];
- const filters = Object.fromEntries((Object.keys(fields) as Field[]).map(f=>[f,options(f).includes(value(f))?value(f):''])) as Record<Field,string>;
- const sort = Object.hasOwn(sortOptions,value('sort')) ? value('sort') as keyof typeof sortOptions : 'popular';
- return {selected,filters,sort,q:value('q').slice(0,120).trim()};
-}
-export function filterTitles(base:Title[],query:ReturnType<typeof parse>) {
- const {selected,filters,sort,q}=query;
- const results=base.filter(t=> {
-  const haystack=[t.title,t.description,label(t.industry),label(t.language),...t.genres.map(label)].join(' ').toLowerCase();
-  return (!q || q.toLowerCase().split(/\s+/).every(word=>haystack.includes(word))) &&
-   (!selected.length || selected.some(g=>t.genres.includes(g))) &&
-   (Object.keys(fields) as Field[]).every(f=>!filters[f] || (f==='from'?t.year>=Number(filters[f]):f==='to'?t.year<=Number(filters[f]):String(t[f])===filters[f]));
- });
- const byTitle=(a:Title,b:Title)=>a.title.localeCompare(b.title);
- const compare:Record<keyof typeof sortOptions,(a:Title,b:Title)=>number>={
-  az:byTitle,za:(a,b)=>byTitle(b,a),popular:(a,b)=>b.popularity-a.popularity,added:(a,b)=>b.added.localeCompare(a.added),
-  latest:(a,b)=>b.year-a.year,oldest:(a,b)=>a.year-b.year,rated:(a,b)=>b.rating-a.rating,
- };
- return results.sort((a,b)=>compare[sort](a,b)||byTitle(a,b));
-}

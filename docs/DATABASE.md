@@ -133,3 +133,12 @@ remain later work under their existing gates.
 P1.3 implements the identity tables through Alembic 0002_identity.
 See [identity and session schema](AUTHENTICATION.md#identity-and-persistence).
 The earlier conceptual sessions table is realized as login_sessions.
+
+P1.4 revision `0003_public_catalogue` adds a false-by-default publication
+flag and optional episode synopsis and duration. It publishes the 14
+original fixture UUIDs during upgrade. Fresh fixture inserts are
+published by the seed. Re-seeding respects explicit publication changes.
+All title and child queries require a published parent. PostgreSQL
+search uses escaped, bound ILIKE patterns and EXISTS for associations.
+The existing catalogue indexes suffice for this dataset. Reassess
+full-text search or trigram indexes with representative data.

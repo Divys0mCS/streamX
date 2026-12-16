@@ -33,3 +33,29 @@ Stable UUIDv5 identifiers map from fixture IDs. Declared audio and
 subtitle availability lives in catalogue relationships. Actual media
 tracks belong to an asset. The initial seed has no media assets or
 tracks. The frontend continues to read its original fixtures.
+
+## P1.4 persistent discovery
+
+PostgreSQL supplies all runtime catalogue sections, filters, detail pages,
+season and episode records. TypeScript fixtures remain in the seed
+export workflow and fixture parity tests. The client allowlists local
+artwork references and renders database strings as text. Missing or
+invalid artwork references receive a local placeholder.
+
+The Bollywood and Hollywood pages always supply their movie and
+industry scope. Clearing filters or entering conflicting scope in a URL
+cannot override it. The general list accepts original language and
+declared audio and subtitle language independently. Filter changes drop
+the current page, while pagination retains sorting and filters. Unknown
+URL selections normalize against references in the UI. Contradictory
+year bounds display a validation message. The API rejects invalid
+parameters with 422. App Router navigation owns result rendering, so
+the component does not apply late client-side search responses.
+
+A published title is discoverable without authentication. Episodes
+inherit parent visibility. The media availability flag remains false.
+Popularity, rating, featured picks and trending order are demonstration
+editorial metadata. Continue watching and watchlist remain deferred.
+
+The public API also allowlists local artwork references. Unsupported
+or internal paths become the catalogue placeholder before serialization.

@@ -20,6 +20,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from .auth.routes import router_for
 from .auth.security import AuthError
+from .catalogue.routes import router as catalogue_router
 from .db.session import engine_for
 
 logger = logging.getLogger("uvicorn.error")
@@ -91,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(router_for(config.origins))
+    app.include_router(catalogue_router)
 
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
         return JSONResponse(
@@ -130,11 +132,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             else:
                 response = await call_next(request)
+        except SQLAlchemyError:
+            logger.error("Database request failed (%s)", request.state.request_id)
+            response = error(
+                request, 503, "DATABASE_UNAVAILABLE", "Database temporarily unavailable"
+            )
         except Exception:
             logger.error("API request failed (%s)", request.state.request_id)
             response = error(request, 500, "INTERNAL_ERROR", "Unexpected service error")
         response.headers["X-Request-ID"] = request.state.request_id
-        if account_path:
+        if account_path or request.url.path.startswith("/api/v1/catalogue/"):
             response.headers["Cache-Control"] = "no-store"
         logger.log(
             getattr(logging, config.log_level),
@@ -193,7 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0002_identity"]:
+                        if revisions == ["0003_public_catalogue"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

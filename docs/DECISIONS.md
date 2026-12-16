@@ -126,3 +126,14 @@ A same-origin Next.js proxy forwards allowlisted operations. Require
 origin validation and CSRF tokens before state changes, including login.
 Server-side roles remain independent of browser presentation. Role
 changes revoke credentials, requiring fresh authentication.
+
+## ADR-021 · P1.4 PostgreSQL catalogue boundary
+
+Use one anonymous catalogue service with explicit publication scope.
+Keep SQL construction in the repository and serialize a public
+projection without internal media data. Genre matching uses EXISTS
+and OR across values, and intersects other categories. Use literal
+case-insensitive substring search with bound patterns, bounded offset
+pagination and stable ordering. Defer search-specific indexes until
+the data and workload justify them. Next.js reads the catalogue API
+server-side with no persistent caching and an explicit outage state.
