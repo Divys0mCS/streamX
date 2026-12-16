@@ -75,3 +75,23 @@ predictable authorization over automatic host election. Reload loses the
 in-memory credential. Restart loses every room. No persistent migration,
 production entitlement or distributed consistency claim. Verify with
 deterministic clock tests, real sockets and independent browser contexts.
+
+## ADR-017 · 2026-12-16 · P0.6 single-publisher RTMP on loopback
+
+Use two local FFmpeg processes. The synthetic publisher encodes H.264 and
+AAC once. The receiver listens for one RTMP connection on a verified IPv4
+loopback port and remuxes to ordinary MPEG-TS HLS. A separate media server
+would add installation and lifecycle costs without a requirement for
+multi-publisher routing. The protocol boundary remains independently
+observable. FastAPI handles fixed local controls and HTTP asset delivery.
+
+Publish six complete two-second segments with three retained beyond the
+playlist. Withdraw the feed on failure or Stop. Restart creates a new
+session namespace and timeline, avoiding cross-session cache reuse.
+Viewers reattach automatically after operator restart. Keep HLS.js as the
+instrumented default. Native HLS can hide timing or seekable ranges.
+
+This single-process supervisor relies on trusted localhost access and
+normal OS shutdown. Phase 4 still needs authenticated ingest, protected
+delivery, channel ownership, recovery policies and an end-to-end latency
+budget before choosing LL-HLS or another transport.

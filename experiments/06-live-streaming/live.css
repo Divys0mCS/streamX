@@ -1,0 +1,32 @@
+:root{color-scheme:dark;--panel:#121e30;--line:#27384e;--mint:#62e8c6;--soft:#a3b7cf}
+*{box-sizing:border-box}
+body{margin:0;background:#091220;color:#ecf3ff;font:15px/1.5 system-ui,sans-serif}
+main,header{width:min(94%,1280px);margin:auto}
+header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{height:68px;border-bottom:1px solid var(--line);color:var(--soft)}
+b{font-size:23px;color:white;letter-spacing:-1px}
+em,header span{font-style:normal;color:var(--mint)}
+span,dd,pre,strong,em:not(b em){font:14px/1.6 ui-monospace,Consolas,monospace}
+header span,#start,#go{margin-left:auto}
+h1{font-size:clamp(21px,3vw,32px);letter-spacing:-1px;margin:18px 0}
+strong{background:#303346;color:#ffe2a8;border-radius:40px;padding:4px 14px}
+.on{background:#481e33;color:#ff98ab}
+button{border-radius:8px;border:1px solid #38516a;background:#20334c;color:white;padding:9px 16px;cursor:pointer;font:600 15px system-ui}
+button:hover{border-color:var(--mint)}
+button:disabled{opacity:.55;cursor:default}
+#start,#go{background:var(--mint);color:#092520}
+.grid{display:grid;grid-template-columns:2.25fr 1fr;gap:16px}
+section,details{background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0;overflow:hidden}
+video{width:100%;aspect-ratio:16/9;display:block;background:#030810}
+h2,section .bar,details{margin:0;padding:14px 18px;font-size:16px}
+h2{border-bottom:1px solid var(--line)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:9px;margin:16px 18px;color:var(--soft)}
+dd{margin:0;text-align:right;color:white;overflow-wrap:anywhere}
+dd:nth-of-type(7){color:var(--mint)}
+.lower{grid-template-columns:repeat(3,1fr)}
+pre{padding:12px 18px;overflow:auto;height:208px;color:#bdd3ef;margin:0}
+.lower section:first-child pre{color:var(--mint)}
+#error{min-height:16px;color:#ffc298}
+details{margin:16px 0;cursor:pointer}
+@media(max-width:1050px){dl{gap:4px;margin:10px}dd{font-size:12px}}
+@media(max-width:860px){.grid{grid-template-columns:1fr}header{font-size:12px}button{padding:8px 12px}h1{margin:12px 0}.bar{margin-bottom:10px}header span{font-size:11px}pre{font-size:12px}}
