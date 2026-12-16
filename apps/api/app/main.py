@@ -1,0 +1,176 @@
+"""Local application foundation and operational health."""
+
+import json
+import logging
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator
+from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
+
+logger = logging.getLogger("uvicorn.error")
+
+
+class Settings(BaseModel):
+    environment: str = Field(default="development", pattern="^(development|test)$")
+    port: int = Field(default=8100, ge=1024, le=65535)
+    origins: list[str] = ["http://127.0.0.1:3000", "http://localhost:3000"]
+    log_level: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR)$")
+
+    @field_validator("origins")
+    @classmethod
+    def validate_origins(cls, origins: list[str]) -> list[str]:
+        for origin in origins:
+            url = urlsplit(origin)
+            if (
+                url.scheme not in ("http", "https")
+                or url.hostname not in ("localhost", "127.0.0.1")
+                or url.username
+                or url.path
+                or url.query
+                or url.fragment
+                or origin != f"{url.scheme}://{url.netloc}"
+                or url.port == 0
+            ):
+                raise ValueError("Expected an explicit local HTTP origin")
+        return origins
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls.model_validate(
+            {
+                "environment": os.getenv("STREAMX_ENV", "development"),
+                "port": os.getenv("STREAMX_API_PORT", "8100"),
+                "origins": os.getenv(
+                    "STREAMX_ORIGINS", "http://127.0.0.1:3000,http://localhost:3000"
+                ).split(","),
+                "log_level": os.getenv("STREAMX_LOG_LEVEL", "INFO"),
+            }
+        )
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.ready = True
+        logger.info('{"event":"startup"}')
+        try:
+            yield
+        finally:
+            app.state.ready = False
+            logger.info('{"event":"shutdown"}')
+
+    app = FastAPI(
+        title="streamX API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+    )
+
+    def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
+        return JSONResponse(
+            status_code=status,
+            content={
+                "error": {
+                    "code": code,
+                    "message": message,
+                    "request_id": request.state.request_id,
+                }
+            },
+        )
+
+    @app.middleware("http")
+    async def identify(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request.state.request_id = uuid4().hex
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception("API request failed (%s)", request.state.request_id)
+            response = error(request, 500, "INTERNAL_ERROR", "Unexpected service error")
+        response.headers["X-Request-ID"] = request.state.request_id
+        logger.log(
+            getattr(logging, config.log_level),
+            json.dumps(
+                {
+                    "event": "request",
+                    "request_id": request.state.request_id,
+                    "method": request.method,
+                    "status": response.status_code,
+                }
+            ),
+        )
+        return response
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.origins,
+        allow_methods=["GET"],
+        allow_headers=["Accept"],
+        expose_headers=["X-Request-ID"],
+    )
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return error(request, exc.status_code, "HTTP_ERROR", "Resource unavailable")
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return error(request, 422, "INVALID_REQUEST", "Request validation failed")
+
+    @app.get("/health")
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "streamx-api"}
+
+    @app.get("/api/v1/metadata")
+    async def metadata() -> dict[str, str]:
+        return {
+            "version": app.version,
+            "environment": config.environment,
+            "milestone": "P1.1",
+        }
+
+    @app.get("/docs", include_in_schema=False)
+    async def docs() -> HTMLResponse:
+        from html import escape
+
+        schema = app.openapi()
+        paths = schema["paths"]
+        operations = "".join(
+            f"<details><summary>{escape(method.upper())} {escape(path)}</summary>"
+            f'<p><a href="{escape(path, quote=True)}">Open JSON response</a></p>'
+            f"<pre>{escape(json.dumps(operation, indent=2))}</pre></details>"
+            for path, methods in paths.items()
+            for method, operation in methods.items()
+        )
+        return HTMLResponse(
+            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<title>streamX API · OpenAPI</title><style>"
+            "body{background:#100e0f;color:#fff4ee;font:16px system-ui;max-width:960px;margin:4rem auto;padding:0 1rem}"
+            "a{color:#ff9595}details{margin:1rem 0;padding:1rem;background:#251e21;border-radius:8px}"
+            "summary{cursor:pointer}pre{white-space:pre-wrap}</style>"
+            "<main><p>OPENAPI " + escape(schema["openapi"]) + "</p><h1>streamX API</h1>"
+            "<p>Version "
+            + escape(app.version)
+            + ' · <a href="/openapi.json">OpenAPI JSON</a></p>'
+            + operations
+            + "</main></html>"
+        )
+
+    return app
+
+
+app = create_app()

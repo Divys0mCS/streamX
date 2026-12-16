@@ -95,3 +95,13 @@ This single-process supervisor relies on trusted localhost access and
 normal OS shutdown. Phase 4 still needs authenticated ingest, protected
 delivery, channel ownership, recovery policies and an end-to-end latency
 budget before choosing LL-HLS or another transport.
+
+## ADR-018 · P1.1 application foundation
+
+Next.js App Router provides the catalogue shell and URL-driven fixture
+queries. A server-only typed API client handles operational health.
+FastAPI is the application boundary, starting with bounded local
+settings, request IDs and versioned operational endpoints. Keep fixture
+search independent from that client so P1.4 can replace the data source.
+Apply genre OR and cross-category AND after the route scope. Keep industry,
+country, original language and available audio as separate fields.

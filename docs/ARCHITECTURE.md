@@ -45,3 +45,12 @@ Stateless API/WS replicas behind TLS reverse proxy/load balancer; shared state, 
 
 ## P6: production hardening
 Threat model, access reviews, secure configuration, dependency checks, incident response, backup restoration, retention, deployment rollback, SLOs, operational runbooks and optional licensed DRM provider integration. DRM is not custom cryptography; entitlement is still necessary. Release only after explicit approval and verified rights, cost and infrastructure requirements.
+
+## P1.1 implementation
+
+apps/web renders the App Router catalogue from deterministic TypeScript
+fixtures. URL state drives server-rendered results. Interactive controls
+navigate to updated URLs. apps/api is the FastAPI foundation. The
+diagnostics route queries FastAPI over HTTP. infrastructure/compose.yaml
+defines both services and an optional PostgreSQL development profile.
+P1.2 supplies schema and migration design.

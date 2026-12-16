@@ -42,3 +42,17 @@ Use separate playable entities so progress and sessions address a movie or an in
 
 ## Migration and data handling
 Each change gets a reversible migration where safe; destructive changes require backup and approval. Test empty DB upgrade, representative seeded DB upgrade and rollback behavior. Seed tiny synthetic metadata; no real user credentials or content. Bootstrap an admin through explicit local setup (no hard-coded default password). Use indexes on normalized catalogue filters/search as measured; add full text search only when justified. Document retention, deletion and backup restoration before external deployment.
+
+## Catalogue taxonomy extension
+
+Keep the P1 title, playable, season, episode and asset relationships.
+Plan stable film_industries, languages and countries reference IDs.
+Titles reference their industry and original language independently.
+Use title_countries for co-productions and preserve title_genres for
+multi-genre membership. Media asset audio tracks can associate multiple
+languages and identify original, dubbed or descriptive tracks.
+Subtitle tracks continue to belong to the media asset with a language
+reference. Preserve editorial classification independently of industry
+and content type. Extend title types to movie, series and tv so episodic
+TV and web series can share the season and episode model. P1.2 designs
+constraints and migrations. P1.4 implements catalogue reads.
