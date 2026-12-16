@@ -5,7 +5,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 | Phase | Status |
 |---|---|
 | Architecture/specification | Initial draft prepared |
-| P0 | P0.1–P0.3 merged, P0.4 and P0.5 provisionally approved |
+| P0 | P0.1–P0.5 merged. P0.6 implemented and validated locally. Consolidated release pending PR review and verification on merged main. |
 | P1 | Planned, not authorized |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
@@ -251,3 +251,55 @@ skew or guarantee performance on other networks.
 A deliberate 1.2 s segment hold caused 1.326 s guest lag at corrective
 seek. A separate 332 ms lag triggered 1.05× playback before returning to 1×.
 PR #4 remained open at validation. Review P0.5 alone against a184e5e.
+
+## 2026-12-16 · P0.6 local validation (cloud machine date)
+
+Branch phase-0.6 based on 3632c04. [Live lab](../experiments/06-live-streaming/README.md)
+and ADR-017. Linux, CPython 3.12.14, FFmpeg 7.1.5, Chromium and HLS.js
+1.6.13. Existing Python pins and the local npm cache sufficed.
+
+- From the lab run `npm ci --offline --cache /tmp/streamx-npm --ignore-scripts --no-audit --no-fund`.
+  `python3 -m unittest -v` passed six tests. Piped FFprobe input lacks stream
+  duration here. Check all 48 frame timestamps and preserve demux time base
+  in the FFmpeg null output to avoid rounding errors. Seven separate decodes
+  passed with first video PTS 1.421 through 13.421 s in two-second steps.
+  part0.ts remained available at sequence 1 and returned 410 at sequence 4.
+- `python3 check_live_browser.py` observed established loopback TCP
+  42680 to 50785 in both FFmpeg processes. Live sequences 0, 2, 6.
+  Viewer A received 15 playlists and 17 segments. Late B received 14 and 17.
+  Holding B's segment left A progressing from 13.48 to 19.44 s. Go Live
+  left 3.04 s to the edge. Killing the publisher (exit -9) ended ingest
+  (exit 0), marked the session failed and both players reattached after
+  explicit Restart. Stop reaped both replacement workers.
+- `python3 live_app.py` plus `python3 endurance_test.py` ran 300.5 s.
+  150 segments, sequence 0–144, nine retained. Sampled peak 2,397,237
+  bytes, final 2,362,645. After 30 s sampled storage ranged from 2,346,470
+  bytes to 2,397,237. Median combined FFmpeg CPU 9% of one core
+  and RSS 85.52 MiB. One post-start wait of 1.77 s recovered without
+  reattachment. No subsequent waiting event. Other local tests overlapped.
+  This run preceded the extra file-count guard and native startup changes.
+- `python3 report.py` generated measurements.md from ignored evidence.
+  Eight two-viewer-run samples gave a 3.050 s median player-to-edge gap
+  and 4.333 s estimated source-to-presentation delay. See the lab for
+  methodology. No physical display, WAN or production endurance claims.
+- Chromium native playback initially failed with a one-entry playlist.
+  Waiting for three segments allowed playback at 390 px width. Chromium
+  exposed no native seekable range. Use HLS.js for edge measurements.
+  Windows and Safari remain untested.
+- Earlier labs passed 7+9+6+14+12 Python tests, node test_sync.js and
+  check_browser.py (ephemeral port in memory), check_hls_browser.py,
+  check_ws_browser.py and check_party.py. New lab passed Ruff checks,
+  formatting, Node syntax and strict mypy with untyped psutil imports
+  explicitly marked. Stop the server and remove the new lab and its doc
+  changes to roll back. Phase 1 requires separate approval.
+
+## Phase 0 release readiness checkpoint
+
+P0.1–P0.5 are in fetched main at 6bf8886. P0.6 and the consolidated
+documentation passed local validation. The repeated run on the final
+implementation reached 300.98 s with 149 completed segments and nine
+retained. All 54 Python tests and the applicable browser checks passed.
+See [final review](PHASE_0_FINAL_REPORT.md) for evidence and the
+[local development guide](LOCAL_DEVELOPMENT.md) for setup. Release
+readiness remains subject to PR review and verification on merged main.
+Reserve v0.0.6 for that verified checkpoint.
