@@ -82,7 +82,7 @@ def test_browser() -> None:
         results.get_by_role("link", name=re.compile("Signal Beyond")).click()
         expect(page.get_by_role("heading", name="Signal Beyond")).to_be_visible()
         expect(
-            page.get_by_text("Available audio English, Hindi", exact=False)
+            page.get_by_text("Declared audio English, Hindi", exact=False)
         ).to_be_visible()
         capture("movie-detail")
         visit("/series")

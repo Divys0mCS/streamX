@@ -73,3 +73,16 @@ The same-origin Next.js account proxy forwards allowlisted operations
 to FastAPI. The database engine and session factory also serve identity.
 Account management uses opaque HttpOnly credentials and server-side
 sessions, independent of the public fixture catalogue.
+
+## P1.4 public catalogue reads
+
+Next.js server components use a validated FastAPI client with a
+five-second timeout. The catalogue router validates input, the service
+builds public responses and the repository queries PostgreSQL through
+the existing request-scoped SQLAlchemy session. Requests explicitly
+disable persistent HTTP and frontend caching. React memoization
+deduplicates identical fetches within a render. The account proxy and
+auth APIs remain separate. Pages display an unavailable state on
+dependency failure and use database-backed empty states for valid
+queries. Fixture definitions are retained for seed export and parity
+tests. See ADR-021.

@@ -45,3 +45,9 @@ See the [database design](docs/DATABASE.md) and
 
 P1.3 adds local accounts, profiles and persistent sessions.
 See [authentication setup and design](docs/AUTHENTICATION.md).
+
+P1.4 uses the public FastAPI catalogue with PostgreSQL for browsing,
+search and title details. Apply the latest Alembic migration and seed
+a local database before starting the web app. See
+[local catalogue setup](docs/LOCAL_DEVELOPMENT.md#p14-catalogue) and
+[the discovery contract](docs/CATALOGUE_DESIGN.md#p14-persistent-discovery).

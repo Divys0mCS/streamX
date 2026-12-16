@@ -43,7 +43,7 @@ jobs:
       - name: Browser smoke test
         run: |
           (cd apps/api && uv run playwright install --with-deps chromium)
-          (cd apps/api && uv run alembic upgrade head)
+          (cd apps/api && uv run alembic upgrade head && uv run python -m app.db.seed)
           (cd apps/api && STREAMX_COOKIE_SECURE=0 exec uv run python -m app) &
           api=$!
           (cd apps/web && exec npm run start) &
@@ -53,6 +53,7 @@ jobs:
           curl --fail --retry 20 --retry-connrefused http://127.0.0.1:3000/
           apps/api/.venv/bin/python apps/web/tests/browser.py
           apps/api/.venv/bin/python apps/web/tests/auth_browser.py
+          apps/api/.venv/bin/python apps/web/tests/catalogue_browser.py
       - name: Stop CI database
         if: always()
         run: docker stop streamx-ci-pg || true

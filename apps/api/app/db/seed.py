@@ -9,9 +9,9 @@ from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import Table, delete
-from sqlalchemy.sql.selectable import FromClause
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.sql.selectable import FromClause
 
 from .models import (
     Classification,
@@ -50,7 +50,9 @@ def upsert(
 ) -> None:
     assert isinstance(table, Table)
     statement = insert(table).values(**values)
-    updates: dict[str, Any] = {k: statement.excluded[k] for k in values if k != key}
+    updates: dict[str, Any] = {
+        k: statement.excluded[k] for k in values if k not in (key, "published")
+    }
     if "updated_at" in table.c:
         from sqlalchemy import func
 
@@ -72,7 +74,7 @@ def any_changed(table: Table, statement: Any, values: dict[str, Any], key: str) 
         *(
             table.c[k].is_distinct_from(statement.excluded[k])
             for k in values
-            if k != key
+            if k not in (key, "published")
         )
     )
 
@@ -144,6 +146,7 @@ def seed(session: Session) -> None:
                 "rating": Decimal(str(row["rating"])),
                 "popularity": row["popularity"],
                 "added_on": date.fromisoformat(row["added"]),
+                "published": True,
             },
         )
         for table, field, values in (

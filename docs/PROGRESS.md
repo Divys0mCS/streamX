@@ -447,3 +447,71 @@ experiment sources remain unchanged.
 Reviewed the staged source and the recording capture flow. Checked
 screenshots and one recording frame per second with OCR for credential
 patterns. No matches were found. See AUTHENTICATION.md for audit scope.
+
+## P1.4 persistent catalogue
+
+P1.4 is based on P1.3 commit be5cadc. At preflight, PR #9 was open and
+fetched main was 67ca435. Earlier experiments and migration files
+0001_catalogue and 0002_identity remain unchanged.
+
+PostgreSQL supplies public discovery, details and episode data through
+the new FastAPI catalogue module. Revision 0003_public_catalogue adds
+publication and nullable episode metadata. In a disposable clone of
+0002_identity, upgrade, downgrade and re-upgrade preserved all 14
+catalogue rows and three synthetic users. Alembic reported no drift.
+Testing verified the seed preserves explicit unpublication on rerun.
+
+123 Python tests passed (54 Phase 0, 35 previous API, 34 catalogue).
+The Phase 0 browser workflows, synchronization assertions, legacy
+catalogue and authentication browser workflows and P1.4 Chromium
+verification passed. The browser saw a temporary PostgreSQL name
+change on reload, and the probe restored it. A separate unresponsive
+PostgreSQL port produced API 503 and a catalogue unavailable UI with
+no fallback cards. Production build, strict TypeScript, ESLint, Ruff,
+strict mypy, compilation, uv compatibility and whitespace checks passed.
+
+The representative Hollywood/English/2025/multi-genre query returned
+one title. On the small seeded database the measured plan involved
+an index scan on titles and genre-index bitmap scans, with 1.410 ms
+planning and 0.380 ms execution for the result query. The instrumented
+filtered request uses three SQL statements regardless of page size.
+This measurement does not establish production throughput.
+
+Compose configuration validated. PostgreSQL ran in the existing local
+Docker container. Full-stack image builds, Windows execution and CI for
+this uncommitted milestone remain unverified. The cloud session has no
+HTTP preview portal or authorized forwarding tool. Browser screenshots,
+a 48-second recording, API JSON, network observations and the query plan
+were saved outside the Git worktree.
+
+At the final GitHub check PR #9 had merged at bab3e96 with its two
+Application checks runs successful. The fetched main tree matched the
+P1.3 parent used for P1.4. The P1.4 branch remained uncommitted.
+
+### P1.4 final checkpoint
+
+Verified main bab3e96 and merged PR #9. The phase-1.4 parent be5cadc
+has the same tree. All six Phase 0 experiments, previous migration
+files, and dependency locks match main. The review added API-side
+artwork validation so an internal path in an artwork field becomes a
+public placeholder, even when the API is consumed directly.
+
+All 123 Python tests passed. A fresh disposable database exercised
+publication scoping, seed idempotency, reference validation, relational
+filters, pagination, ordered episodes and request-session cleanup.
+The seeded 0002 → 0003 → 0002 → 0003 round trip preserved all
+14 catalogue rows and three synthetic users. Alembic found no drift.
+
+The production build, TypeScript, ESLint, Ruff, strict mypy, compilation,
+lock validation and compatibility checks passed. Chromium catalogue and
+auth workflows, including the database probe, passed. In a separate
+outage test FastAPI returned 503 and the browser showed zero fallback
+cards. Git excludes generated evidence and local database credentials.
+
+npm audit and PyPI metadata reported zero known package advisories across
+the reviewed frontend dependencies and 42 locked Python releases.
+These checks exclude OS packages, bundled native code and container
+images. Compose config validated. Full application container builds
+and Windows execution remain unverified.
+
+Phase 0 browser regressions and Node synchronization assertions passed.

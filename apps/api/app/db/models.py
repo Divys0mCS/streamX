@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -102,6 +103,7 @@ class Title(Identified, Timestamped, Base):
     rating: Mapped[Decimal] = mapped_column(Numeric(3, 1))
     popularity: Mapped[int]
     added_on: Mapped[date]
+    published: Mapped[bool] = mapped_column(server_default=false())
 
 
 def associate(name: str, reference: str, column: str) -> Table:
@@ -149,12 +151,16 @@ class Episode(Identified, Timestamped, Base):
     __table_args__ = (
         CheckConstraint("number > 0", name="positive_number"),
         UniqueConstraint("season_id", "number"),
+        CheckConstraint("duration_ms IS NULL OR duration_ms > 0", name="duration"),
     )
     season_id: Mapped[UUID] = mapped_column(
         ForeignKey("seasons.id", ondelete="RESTRICT")
     )
     number: Mapped[int]
     name: Mapped[str] = mapped_column(String(180))
+
+    synopsis: Mapped[str | None]
+    duration_ms: Mapped[int | None]
 
 
 class Playable(Identified, Timestamped, Base):

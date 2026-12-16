@@ -104,3 +104,49 @@ display_name. POST /auth/logout and /auth/logout-all return 204. GET
 the same-origin browser proxy. 401 signifies a missing session or invalid
 credentials, 403 a CSRF or role rejection, 413 a body limit, 422 invalid
 fields, 429 rate limiting and 503 dependency unavailability.
+
+## P1.4 implemented public catalogue
+
+All paths below are anonymous under `/api/v1/catalogue`.
+
+| GET path | Payload |
+|---|---|
+| /titles, /search | items, total, page, page_size, pages, has_next, has_previous |
+| /titles/{slug} | Public title metadata |
+| /genres, /industries, /languages, /countries | Ordered slug and display-name reference items |
+| /references | All four bounded reference lists |
+| /titles/{slug}/seasons | Ordered season IDs, numbers and names |
+| /seasons/{id}/episodes | Ordered episode IDs, numbers, names, optional synopsis and duration_ms, playback_available |
+
+Titles include ID, slug, title, description, type, industry, genres,
+language, declared audio and subtitles, production countries, year,
+optional duration_ms, classification, artwork and playback_available.
+No storage key or delivery credential is projected. P1.4 always
+reports playback_available false because catalogue publication does
+not grant playback and no protected delivery route is implemented.
+
+List and search accept genres as comma-separated slugs, industry, type
+(movie, series or tv), language (original), country, audio and subtitles
+(declared), year, from, to, q, sort, page and page_size. Years span
+1888–2200 and range bounds are inclusive. Genres are ORed. Categories
+and search words are ANDed. An exact year must fall inside any supplied
+range. q is at most 120 characters and uses case-insensitive literal
+substring matching against name, synopsis, genre, industry and original
+language. Percent and underscore are literal characters. The sort
+allowlist is popular, added, latest, oldest, rated, az and za. Ordering
+uses a name and UUID tie-breaker. page defaults to 1 and is bounded to
+1000. page_size defaults to 20 and is bounded to 50. An in-range
+page number beyond the results returns an empty page and the real total.
+Offset pagination can shift when catalogue records change between requests.
+
+Season and episode subresources take page with a fixed 50-row page size.
+Episodes optionally take title_slug to verify the requested parent title.
+Unknown reference slugs, invalid filters and contradictory years return
+422. Unpublished and missing titles or parent resources return 404.
+Database failure returns 503 with a safe request ID. All catalogue
+responses have Cache-Control no-store.
+
+Example query tested against PostgreSQL:
+`/titles?industry=hollywood&genres=mystery,science-fiction&year=2025&language=english`.
+The response contained one title, Signal Beyond, with English original
+language, declared English and Hindi audio and playback unavailable.

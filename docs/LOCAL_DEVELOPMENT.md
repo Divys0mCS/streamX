@@ -265,3 +265,39 @@ after applying the migration. In PowerShell set
 For an alternate web port set STREAMX_ORIGINS to its exact loopback
 origin before starting the API. Keep the browser on a single hostname.
 Open /register on the Next.js server to create a fictional account.
+
+## P1.4 catalogue
+
+Use the PostgreSQL and Python 3.12 setup above. Apply the migration and
+seed in apps/api.
+
+~~~sh
+uv sync --locked --python 3.12
+uv run --locked alembic upgrade head
+uv run --locked alembic check
+uv run --locked python -m app.db.seed
+STREAMX_COOKIE_SECURE=0 uv run --locked python -m app
+~~~
+
+In PowerShell, use the Python detection block through the assignment of
+`$streamxPython`. In apps/api use `uv sync --locked --python $streamxPython`,
+then run the same three migration and seed commands. Set
+`$env:STREAMX_COOKIE_SECURE = "0"` for loopback HTTP, and start with
+`uv run --locked python -m app`. Use the existing PostgreSQL environment
+variables with a locally configured database. For tests, set
+STREAMX_TEST_DATABASE_URL to an empty disposable PostgreSQL test database.
+
+In a second terminal run `npm run dev` in apps/web (PowerShell uses
+`npm.cmd run dev`). Set STREAMX_API_URL for a different API port and
+STREAMX_ORIGINS on the API for a different web port. Open the local
+catalogue or FastAPI /docs. Use Ctrl+C to stop each server.
+
+For Playwright with both servers running, execute
+`apps/api/.venv/bin/python apps/web/tests/catalogue_browser.py` from
+repository root. The equivalent PowerShell interpreter is
+`apps\api\.venv\Scripts\python.exe`. Set STREAMX_WEB_URL and
+STREAMX_CATALOGUE_API when using alternate ports. For optional visual
+evidence set STREAMX_CATALOGUE_EVIDENCE to a directory outside the repo.
+The opt-in metadata probe uses STREAMX_CATALOGUE_PROBE_URL only on
+the dedicated loopback streamx_p14_browser database with disposable
+seeded data. The probe restores the changed name in finally.
