@@ -1,0 +1,35 @@
+services:
+  api:
+    build: ../apps/api
+    ports:
+      - "127.0.0.1:8100:8100"
+    healthcheck:
+      test: ["CMD", ".venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8100/health',timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  web:
+    build: ../apps/web
+    environment:
+      STREAMX_API_URL: http://api:8100
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+  postgres:
+    image: postgres:17.10-bookworm
+    profiles: ["database"]
+    environment:
+      POSTGRES_DB: streamx
+      POSTGRES_USER: streamx
+      POSTGRES_PASSWORD: ${STREAMX_DEV_DB_PASSWORD:-local-development-only}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "streamx", "-d", "streamx"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

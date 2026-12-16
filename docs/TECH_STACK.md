@@ -22,3 +22,9 @@
 | Version control | Git; GitHub when approved | GitHub Actions |
 
 Select exact supported versions after inspecting environment; pin dependencies and container tags/digests as appropriate. Prefer one Python dependency manager and one Node package manager; avoid conflicting lockfiles. Document FFmpeg build capabilities and codecs. Do not install global tools or download binaries without user approval when required; supply safe setup instructions if unavailable. No cloud API keys needed for P0. Target Windows PowerShell and Linux-compatible container workflow.
+
+P1.1 uses Node 24, pinned Next.js 16, React 19, Tailwind 4 and TypeScript
+5 in package-lock.json. The Python 3.12 API uses FastAPI, Pydantic and
+Uvicorn, with pytest and Playwright in the locked development group.
+Package manifests and uv.lock specify the exact versions. PostgreSQL,
+SQLAlchemy and Alembic belong to subsequent database work.

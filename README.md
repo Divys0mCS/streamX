@@ -36,3 +36,5 @@ streaming-platform/
 ```
 
 Later milestones remain proposed. Do not store video blobs in PostgreSQL. Never use a copyrighted test movie unless explicit authorization exists; generated synthetic videos are preferred. Keep infrastructure local by default.
+
+The P1.1 application lives in apps/web and apps/api. See [local development](docs/LOCAL_DEVELOPMENT.md) and [catalogue design](docs/CATALOGUE_DESIGN.md).

@@ -39,3 +39,8 @@ One milestone at a time. The first prompt authorizes only P0.1. Each milestone: 
 | P6.4 | Release candidate review, end-to-end regression, rights/cost/operations signoff, documented limitations. |
 
 Version mapping: P0 v0.0.x; P1 v0.1.0; P2 v0.2.0; P3 v0.3.0; P4 v0.4.0; P5 v0.5.0; P6 v0.6.0; integrated reviewed release v1.0.0. Actual versioning may change via ADR.
+
+P1.1 includes the fixture catalogue and discovery UX alongside the
+engineering foundation. P1.2 begins when approved and introduces the
+relational schema, migrations and seed verification. P1.4 supplies
+persistent catalogue and search APIs.

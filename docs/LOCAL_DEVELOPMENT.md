@@ -112,3 +112,58 @@ with the broadcast idle, then run `python endurance_test.py` followed by
   exited before removing a leftover session directory after a hard crash.
   Keep generated media, evidence, virtual environments and node_modules
   outside Git.
+
+# P1.1 application
+
+Keep two terminals open. From repository root on Linux:
+
+~~~sh
+cd apps/api
+UV_CACHE_DIR=/tmp/streamx-uv uv sync --locked --python 3.12
+uv run --locked python -m app
+~~~
+
+In a second terminal from repository root:
+
+~~~sh
+cd apps/web
+npm ci --ignore-scripts
+npm run dev
+~~~
+
+Open http://127.0.0.1:3000/, /diagnostics on the same origin, and
+http://127.0.0.1:8100/docs. If 3000 is occupied append
+`-- --port 3011` to the dev command. Set STREAMX_API_URL for a different
+API port. The API environment example lists supported variables.
+Use Ctrl+C in both terminals to stop the services.
+
+On Windows from the repository root, reuse the Python detection block
+above through the line that sets `$streamxPython`. In the API terminal:
+
+~~~powershell
+Set-Location apps/api
+uv sync --locked --python $streamxPython
+& .\.venv\Scripts\python.exe -m app
+~~~
+
+In a second PowerShell terminal:
+
+~~~powershell
+Set-Location apps/web
+npm.cmd ci --ignore-scripts
+npm.cmd run dev
+~~~
+
+Verify using the same addresses. Windows execution is pending.
+With Docker Compose, use `docker compose -f infrastructure/compose.yaml
+up --build` and `docker compose -f infrastructure/compose.yaml down`.
+The optional database profile starts an internal development PostgreSQL
+instance. Its volume contains no application schema. Compose needs
+registry access to build images. Local API and web ports must be free.
+
+Run pytest, Ruff and mypy through uv in apps/api. In apps/web run
+npm run lint, npm run build and npm run typecheck. With both servers
+running, execute apps/web/tests/browser.py with the API virtualenv's
+interpreter from repository root. Playwright can use system Chromium
+or an installed compatible browser. Set STREAMX_WEB_URL for alternate
+ports. STREAMX_EVIDENCE enables screenshots and the OpenAPI UI check.

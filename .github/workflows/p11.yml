@@ -1,0 +1,42 @@
+name: Application checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v7
+      - name: API checks
+        working-directory: apps/api
+        run: |
+          uv sync --locked
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy --strict app tests
+          uv run pytest -q
+      - name: Web checks and build
+        working-directory: apps/web
+        run: |
+          npm ci --ignore-scripts
+          npm run lint
+          npm run build
+          npm run typecheck
+      - name: Browser smoke test
+        run: |
+          (cd apps/api && uv run playwright install --with-deps chromium)
+          (cd apps/api && exec uv run python -m app) &
+          api=$!
+          (cd apps/web && exec npm run start) &
+          web=$!
+          trap 'kill "$api" "$web" || true' EXIT
+          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:8100/health
+          curl --fail --retry 20 --retry-connrefused http://127.0.0.1:3000/
+          apps/api/.venv/bin/python apps/web/tests/browser.py

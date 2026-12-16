@@ -6,7 +6,7 @@ Original handoff (historical): architecture planned, no implementation verified.
 |---|---|
 | Architecture/specification | Initial draft prepared |
 | P0 | P0.1–P0.5 merged. P0.6 implemented and validated locally. Consolidated release pending PR review and verification on merged main. |
-| P1 | Planned, not authorized |
+| P1 | P1.1 foundation implemented locally, pending review |
 | P2 | Planned, not authorized |
 | P3 | Planned, not authorized |
 | P4 | Planned, not authorized |
@@ -303,3 +303,54 @@ See [final review](PHASE_0_FINAL_REPORT.md) for evidence and the
 [local development guide](LOCAL_DEVELOPMENT.md) for setup. Release
 readiness remains subject to PR review and verification on merged main.
 Reserve v0.0.6 for that verified checkpoint.
+
+## P1.1 application initialization
+
+Branch phase-1.1 starts at verified main 6f67c95 after PR #6. GitHub
+showed all six Phase 0 PRs merged. The prior sustained test reached
+300.98 seconds, 149 segments and nine retained. All 54 original
+Python tests passed again. No Phase 0 sources changed.
+
+Next.js and FastAPI now provide an independently runnable application
+foundation. Catalogue fixtures remain in TypeScript, with URL-backed
+genre, industry, language, type, country and release-year filters.
+The server-rendered diagnostics page displays a request ID returned by
+the live API. Account and playback pages explicitly show availability
+information. See ADR-018 and the catalogue and API guides.
+
+Linux native workflow validated with Node 24.22.3 and Python 3.12.14.
+The API passed six pytest cases, Ruff and strict mypy. Next.js
+production build, strict TypeScript and ESLint passed. Chromium covered
+routing, filters, sorting, search, mobile layout, detail pages and API
+health. Generated evidence includes thirteen PNG views and a 37-second
+MP4. Compose config validated, but the cloud build could not establish
+trusted PyPI connectivity from the build network. GitHub Actions is
+defined and awaits execution. Windows remains unverified.
+
+### P1.1 final checkpoint
+
+Fetched main at 6f67c95. All six experiment trees match main. Re-ran
+the 54 Phase 0 Python tests and six API pytest cases, the synchronization
+assertions, and Chromium checks for P0.1 and P0.3–P0.6. P0.1 ran at an
+ephemeral port. The P1.1 Chromium workflow passed against a fresh
+production build and FastAPI on separate loopback ports. It verified
+industry scoping and reset, genre OR and combined filters, sorting,
+search, refresh and browser history, mobile layout and backend health.
+ESLint with zero warnings, TypeScript, Ruff and strict mypy passed.
+The API suite still reports Starlette's httpx TestClient deprecation.
+
+The API lock validated with uv and npm listed the exact frontend pins.
+Official npm audit found zero advisories. PyPI release metadata found no
+active advisories for the 29 locked registry releases. Frontend direct
+packages use MIT except TypeScript (Apache-2.0). FastAPI and Pydantic
+use MIT, Uvicorn BSD-3-Clause and Playwright Apache-2.0. The review
+covers package metadata, not a complete license inventory or container,
+browser and operating-system advisories. Staged files exclude actual
+environment files, credentials, dependencies, caches and captures.
+Example environment templates and original source artwork are tracked.
+
+Compose configuration validates. A prior default Docker build could
+not connect to files.pythonhosted.org, and a host-network retry failed
+with UnknownIssuer. Container startup and the database profile remain
+unverified. The verified workflow uses native Linux processes.
+GitHub Actions results depend on an actual run for the submitted commit.

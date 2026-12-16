@@ -66,3 +66,20 @@ Example server broadcast:
 {"v":1,"type":"room.state","event_id":"<uuid>","room_id":"<uuid>","server_time_ms":1798761600000,"state_version":5,"payload":{"playable_id":"<uuid>","playing":true,"position_ms":30000,"anchor_time_ms":1798761600000}}
 ```
 Client events: `room.sync_request`, `playback.command` (play/pause/seek), `ping`, optional `chat.send`. Server events: `room.snapshot`, `room.state`, `presence.updated`, `pong`, `error`, optional `chat.message`. Reject invalid version, unknown event, stale commands (return snapshot), unauthorized command, invalid position. Deduplicate event IDs over bounded window. Server snapshot after reconnect; clients ignore older versions and resync on gaps. Use wall-clock offset estimation for presentation and server monotonic elapsed time for duration where practical; avoid blindly trusting client clock. Bounded message queues, disconnect slow clients with documented retry/backoff, close on expired authorization. No media data in these envelopes.
+
+## Proposed catalogue query contract
+
+Use GET /api/v1/titles for all catalogue views, restricting industry
+to bollywood or hollywood for their movie lists and type to series or
+tv for the episodic views. GET /api/v1/search can delegate to the same
+service. Reference endpoints GET /api/v1/genres, /languages and
+/industries return stable IDs and display labels. Existing title,
+season and episode detail routes remain the resource hierarchy.
+
+Accept q, genres, industry, language, country, type, year, from, to,
+sort, page and page_size. OR repeated genre choices within the genre
+filter and AND across categories. Apply deterministic ID tie-breaking
+after the requested sort. Bound queries and page size, return total
+and page metadata, and expose published results only. See
+CATALOGUE_DESIGN.md for the fixture version of the contract. P1.1
+implements health and metadata. These catalogue routes remain proposed.
