@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>streamX Live</title><link rel="stylesheet" href="/live.css">
+<header><b>▥ stream<em>X</em></b> Developer labs <span>06 / LIVE</span></header>
+<main><div class="bar"><h1>Live monitor</h1><strong id="status">Offline</strong><button id="start">Start</button><button id="restart">Restart</button><button id="stop">Stop</button></div>
+<div class="grid"><section><video muted playsinline controls></video><div class="bar"><em id="engine">Awaiting source</em><span id="player"></span><button id="go">Go Live</button></div></section>
+<section><h2>Broadcast health</h2><dl id="stats"></dl></section></div>
+<div id="error" role="alert"></div>
+<div class="grid lower"><section><h2>Rolling playlist</h2><pre id="history"></pre></section><section><h2>Media requests</h2><pre id="requests"></pre></section><section><h2>Player events</h2><pre id="events"></pre></section></div>
+<details><summary>FFmpeg diagnostics</summary><pre id="logs"></pre></details></main><script src="/live.js"></script></html>

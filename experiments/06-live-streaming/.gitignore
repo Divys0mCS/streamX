@@ -1,0 +1,7 @@
+/node_modules/
+/evidence/
+/live-*/
+*.ts
+*.m3u8
+*.png
+*.webm
