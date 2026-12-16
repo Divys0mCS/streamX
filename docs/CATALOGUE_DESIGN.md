@@ -27,3 +27,9 @@ inverted lower and upper bound has no results.
 P1.4 replaces fixture reads with the shared catalogue API. See
 DATABASE.md for reference entities and API_SPECIFICATION.md for proposed
 routes. Playback, account state and media access arrive at later gates.
+
+P1.2 exports these same fourteen fixtures to a reviewed seed snapshot.
+Stable UUIDv5 identifiers map from fixture IDs. Declared audio and
+subtitle availability lives in catalogue relationships. Actual media
+tracks belong to an asset. The initial seed has no media assets or
+tracks. The frontend continues to read its original fixtures.

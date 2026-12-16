@@ -21,7 +21,17 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy --strict app tests
-          uv run pytest -q
+          pg_password=$(openssl rand -hex 24)
+          echo "::add-mask::$pg_password"
+          docker run --rm -d --name streamx-ci-pg \
+            -p 127.0.0.1:15432:5432 -e POSTGRES_USER=streamx \
+            -e POSTGRES_PASSWORD="$pg_password" -e POSTGRES_DB=streamx_test postgres:17.10-bookworm
+          trap 'docker stop streamx-ci-pg' EXIT
+          for attempt in {1..30}; do
+            if docker exec streamx-ci-pg pg_isready -h 127.0.0.1 -U streamx -d streamx_test; then break; fi
+            sleep 1
+          done
+          STREAMX_TEST_DATABASE_URL="postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_test" uv run pytest -q
       - name: Web checks and build
         working-directory: apps/web
         run: |

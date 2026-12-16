@@ -21,3 +21,8 @@ credentials.json
 secrets.json
 *.p12
 *.pfx
+
+# Local PostgreSQL backups
+*.dump
+/apps/api/evidence/
+/apps/web/evidence/
