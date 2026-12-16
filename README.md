@@ -1,6 +1,6 @@
 # Streaming Platform — engineering handoff
 
-Working title: Streaming Platform (rename later). [P0.1 progressive MP4 lab](experiments/01-http-video/README.md), [P0.2 FFmpeg lab](experiments/02-ffmpeg/README.md), [P0.3 HLS lab](experiments/03-hls/README.md) and [P0.4 WebSocket dashboard and protocol](experiments/04-websocket/README.md) implemented and tested locally. The platform remains in design.
+Working title: Streaming Platform (rename later). [P0.1 progressive MP4 lab](experiments/01-http-video/README.md), [P0.2 FFmpeg lab](experiments/02-ffmpeg/README.md), [P0.3 HLS lab](experiments/03-hls/README.md), [P0.4 WebSocket dashboard and protocol](experiments/04-websocket/README.md) and [P0.5 synchronized watch party](experiments/05-watch-party/README.md) implemented and tested locally. The platform remains in design.
 
 ## Goal
 Learn and build an OTT-style web platform for authorized movies, series and live channels, with HTTP-based adaptive media delivery and independent WebSocket real-time controls.

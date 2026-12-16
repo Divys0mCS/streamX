@@ -58,3 +58,20 @@ ADR-015 implementation detail: use strict Pydantic schemas for incoming
 events. Measure an application's round trip on one browser clock by matching
 the sender and request ID of the broadcast echo. This adds no protocol event,
 requires no clock synchronization and makes no delivery claim about peers.
+
+## ADR-016 · 2026-12-15 · P0.5 local watch party
+
+Use a single asyncio process to serialize host commands without awaiting
+network I/O inside the transition. Store an anchored timeline, revision
+and original host per room. Broadcast snapshots through separate bounded
+writers. The alternative of forwarding arbitrary player actions would
+permit competing clocks and control feedback. Clients sample server time
+and correct their own HLS player without pausing others.
+
+A lost host pauses the room and reserves the role for 15 seconds after
+detection. A temporary per-seat credential permits only the same session
+to return. Explicit host departure or expiry closes the room. This favors
+predictable authorization over automatic host election. Reload loses the
+in-memory credential. Restart loses every room. No persistent migration,
+production entitlement or distributed consistency claim. Verify with
+deterministic clock tests, real sockets and independent browser contexts.
