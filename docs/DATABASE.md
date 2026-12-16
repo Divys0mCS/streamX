@@ -56,3 +56,76 @@ reference. Preserve editorial classification independently of industry
 and content type. Extend title types to movie, series and tv so episodic
 TV and web series can share the season and episode model. P1.2 designs
 constraints and migrations. P1.4 implements catalogue reads.
+
+## P1.2 implemented catalogue and media schema
+
+The earlier table proposal includes later milestones. The realized
+P1.2 schema is the 16 tables below plus Alembic's version table.
+The complete PostgreSQL column, constraint, index and deletion inventory
+is in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+
+| Tables | Role |
+|---|---|
+| industries, genres, languages, countries, classifications | Slug-keyed dictionaries with unique display names |
+| titles | One record per movie, web series or TV show |
+| title_genres, title_countries | Composite-key metadata associations |
+| declared_audio_languages, declared_subtitle_languages | Catalogue label relationships only |
+| seasons, episodes | Numbered children with unique sibling numbers |
+| playables | Owns a movie or episode through an exclusive choice |
+| media_assets | Versioned storage and processing metadata for one playable |
+| audio_tracks, subtitle_tracks | Tracks attached to a specific asset |
+
+~~~mermaid
+erDiagram
+    industries ||--o{ titles : classifies
+    languages ||--o{ titles : original
+    classifications ||--o{ titles : rates
+    titles ||--o{ title_genres : has
+    genres ||--o{ title_genres : tags
+    titles ||--o{ title_countries : has
+    countries ||--o{ title_countries : produces
+    titles ||--o{ declared_audio_languages : declares
+    languages ||--o{ declared_audio_languages : identifies
+    titles ||--o{ declared_subtitle_languages : declares
+    languages ||--o{ declared_subtitle_languages : identifies
+    titles ||--o{ seasons : groups
+    seasons ||--o{ episodes : contains
+    titles o|--o| playables : movie_owner
+    episodes o|--o| playables : episode_owner
+    playables ||--o{ media_assets : versions
+    media_assets ||--o{ audio_tracks : contains
+    media_assets ||--o{ subtitle_tracks : contains
+    languages ||--o{ audio_tracks : identifies
+    languages ||--o{ subtitle_tracks : identifies
+~~~
+
+Composite foreign keys validate the referenced title kind for season and
+movie ownership. The playable CHECK requires exactly one valid owner.
+Catalogue duration and media duration checks operate independently.
+Ready assets require a duration and storage key. File existence and
+media verification belong to a future processing service. Reference and
+content deletion use restrict where dependent records need explicit
+cleanup. Title label associations and asset tracks cascade with their
+owning record. ORM writes and seed updates use UTC-aware PostgreSQL
+timestamps. Direct SQL writers must maintain updated_at themselves.
+
+Unique indexes already cover slug, numbered children and asset versions.
+Secondary indexes cover title kind, industry, original language, release
+year, added_on plus ID, and genre-to-title lookup. P1.4 can query selected
+genres via a subquery or EXISTS with IN, then combine industry, language
+and other categories with AND. Validate query plans against realistic
+data before adding composite filter indexes.
+
+Reviewed migration `0001_catalogue` creates the schema. Use Alembic,
+including for test setup. The seed refreshes the fourteen fixture UUIDs
+derived using UUIDv5 from existing fixture IDs. It owns their managed
+labels and relationships, and retains unrelated rows. Renaming an ID or
+changing a title's kind requires an explicit migration if it already has
+dependent season or playable records. Seeded seasons/episodes are fictional.
+No media asset or physical track is seeded. Generate the reviewed fixture
+snapshot with `node scripts/export_catalogue_fixtures.mjs`.
+
+P1.3 can add identity and session tables without coupling identity to
+the catalogue. P1.4 owns catalogue query contracts and replacing the
+frontend fixture adapter. Asset publication, progress and watchlist
+remain later work under their existing gates.

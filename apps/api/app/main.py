@@ -15,6 +15,12 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import sessionmaker
+
+from .db.session import engine_for
+
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -61,12 +67,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        raw_database_url = os.getenv("STREAMX_DATABASE_URL")
+        db_engine = engine_for(raw_database_url) if raw_database_url else None
+        app.state.database_engine = db_engine
+        app.state.database_sessions = sessionmaker(db_engine) if db_engine else None
         app.state.ready = True
         logger.info('{"event":"startup"}')
         try:
             yield
         finally:
             app.state.ready = False
+            if db_engine is not None:
+                db_engine.dispose()
             logger.info('{"event":"shutdown"}')
 
     app = FastAPI(
@@ -133,6 +145,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/v1/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "streamx-api"}
+
+    @app.get("/api/v1/ready", response_model=None)
+    def readiness(request: Request) -> JSONResponse:
+        engine = request.app.state.database_engine
+        state = "unconfigured"
+        if engine is not None:
+            state = "unavailable"
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+                    state = "migration_required"
+                    if connection.scalar(
+                        text("SELECT to_regclass('public.alembic_version')")
+                    ):
+                        revisions = connection.scalars(
+                            text("SELECT version_num FROM public.alembic_version")
+                        ).all()
+                        if revisions == ["0001_catalogue"]:
+                            state = "ready"
+            except SQLAlchemyError:
+                state = "unavailable"
+        return JSONResponse(
+            status_code=200 if state == "ready" else 503,
+            content={
+                "status": "ready" if state == "ready" else "not_ready",
+                "database": state,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/api/v1/metadata")
     async def metadata() -> dict[str, str]:

@@ -105,3 +105,15 @@ settings, request IDs and versioned operational endpoints. Keep fixture
 search independent from that client so P1.4 can replace the data source.
 Apply genre OR and cross-category AND after the route scope. Keep industry,
 country, original language and available audio as separate fields.
+
+## ADR-019 · P1.2 PostgreSQL catalogue
+
+Use SQLAlchemy 2 and synchronous Psycopg sessions with bounded pools.
+Alembic owns schema changes. A single typed title table holds industry
+and original language as independent foreign keys. Separate declared
+language associations from media asset tracks. Validate movie and
+episodic ownership with composite foreign keys and an exclusive
+playable check. Use stable UUIDv5 mappings to refresh the fictional seed
+transactionally. Tests run on a distinct, empty PostgreSQL database
+with an explicit _test suffix. Health checks retain application
+liveness independent of database readiness.

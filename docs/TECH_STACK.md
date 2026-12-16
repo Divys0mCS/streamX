@@ -28,3 +28,9 @@ P1.1 uses Node 24, pinned Next.js 16, React 19, Tailwind 4 and TypeScript
 Uvicorn, with pytest and Playwright in the locked development group.
 Package manifests and uv.lock specify the exact versions. PostgreSQL,
 SQLAlchemy and Alembic belong to subsequent database work.
+
+P1.2 adds PostgreSQL 17.10, SQLAlchemy 2.0.51, Alembic 1.18.4 and
+Psycopg 3.3.3 with its pinned binary wheel. Their project licenses are
+PostgreSQL, MIT, MIT and LGPL-3.0 respectively. Psycopg's binary wheel
+also includes separately licensed native libraries. Synchronous sessions
+keep request and migration transaction boundaries simple.

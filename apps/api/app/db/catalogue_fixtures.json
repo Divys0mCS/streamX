@@ -1,0 +1,485 @@
+{
+  "genres": [
+    {
+      "slug": "action",
+      "name": "Action"
+    },
+    {
+      "slug": "adventure",
+      "name": "Adventure"
+    },
+    {
+      "slug": "animation",
+      "name": "Animation"
+    },
+    {
+      "slug": "comedy",
+      "name": "Comedy"
+    },
+    {
+      "slug": "crime",
+      "name": "Crime"
+    },
+    {
+      "slug": "documentary",
+      "name": "Documentary"
+    },
+    {
+      "slug": "drama",
+      "name": "Drama"
+    },
+    {
+      "slug": "family",
+      "name": "Family"
+    },
+    {
+      "slug": "fantasy",
+      "name": "Fantasy"
+    },
+    {
+      "slug": "history",
+      "name": "History"
+    },
+    {
+      "slug": "horror",
+      "name": "Horror"
+    },
+    {
+      "slug": "mystery",
+      "name": "Mystery"
+    },
+    {
+      "slug": "romance",
+      "name": "Romance"
+    },
+    {
+      "slug": "science-fiction",
+      "name": "Science Fiction"
+    },
+    {
+      "slug": "thriller",
+      "name": "Thriller"
+    },
+    {
+      "slug": "war",
+      "name": "War"
+    },
+    {
+      "slug": "western",
+      "name": "Western"
+    },
+    {
+      "slug": "music",
+      "name": "Music"
+    },
+    {
+      "slug": "sport",
+      "name": "Sport"
+    },
+    {
+      "slug": "biography",
+      "name": "Biography"
+    }
+  ],
+  "labels": {
+    "bollywood": "Bollywood",
+    "hollywood": "Hollywood",
+    "tamil-cinema": "Tamil cinema",
+    "korean-cinema": "Korean cinema",
+    "in": "India",
+    "us": "United States",
+    "kr": "South Korea",
+    "movie": "Movie",
+    "series": "Web series",
+    "tv": "TV show"
+  },
+  "titles": [
+    {
+      "id": "fixture-1",
+      "slug": "the-last-monsoon",
+      "title": "The Last Monsoon",
+      "description": "A radio archivist follows a signal through a city about to disappear beneath the rain.",
+      "type": "movie",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "drama",
+        "mystery"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2026,
+      "minutes": 98,
+      "poster": "/art/the-last-monsoon.jpg",
+      "backdrop": "/art/the-last-monsoon.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7,
+      "popularity": 100,
+      "added": "2026-01-15"
+    },
+    {
+      "id": "fixture-2",
+      "slug": "crimson-metro",
+      "title": "Crimson Metro",
+      "description": "A courier races the last train to expose a conspiracy running beneath the city.",
+      "type": "movie",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "action",
+        "thriller"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2025,
+      "minutes": 99,
+      "poster": "/art/crimson-metro.jpg",
+      "backdrop": "/art/crimson-metro.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.1,
+      "popularity": 99,
+      "added": "2026-01-14"
+    },
+    {
+      "id": "fixture-3",
+      "slug": "paper-kingdom",
+      "title": "Paper Kingdom",
+      "description": "A reluctant heir and a street artist try to save a forgotten theatre.",
+      "type": "movie",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "romance",
+        "drama"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2024,
+      "minutes": 100,
+      "poster": "/art/paper-kingdom.jpg",
+      "backdrop": "/art/paper-kingdom.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.2,
+      "popularity": 98,
+      "added": "2026-01-13"
+    },
+    {
+      "id": "fixture-4",
+      "slug": "midnight-raga",
+      "title": "Midnight Raga",
+      "description": "A musician chases a missing melody across the festival circuit.",
+      "type": "movie",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "music",
+        "mystery"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2025,
+      "minutes": 101,
+      "poster": "/art/midnight-raga.jpg",
+      "backdrop": "/art/midnight-raga.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.3,
+      "popularity": 97,
+      "added": "2026-01-12"
+    },
+    {
+      "id": "fixture-5",
+      "slug": "signal-beyond",
+      "title": "Signal Beyond",
+      "description": "A lone survey crew intercepts a transmission from its own future.",
+      "type": "movie",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "science-fiction",
+        "mystery"
+      ],
+      "audio": [
+        "english",
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2025,
+      "minutes": 102,
+      "poster": "/art/signal-beyond.jpg",
+      "backdrop": "/art/signal-beyond.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.4,
+      "popularity": 96,
+      "added": "2026-01-11"
+    },
+    {
+      "id": "fixture-6",
+      "slug": "ember-line",
+      "title": "Ember Line",
+      "description": "Two strangers cross a mountain pass while a winter town goes dark.",
+      "type": "movie",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "thriller",
+        "adventure"
+      ],
+      "audio": [
+        "english"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2026,
+      "minutes": 103,
+      "poster": "/art/ember-line.jpg",
+      "backdrop": "/art/ember-line.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.5,
+      "popularity": 95,
+      "added": "2026-01-10"
+    },
+    {
+      "id": "fixture-7",
+      "slug": "glass-county",
+      "title": "Glass County",
+      "description": "A field reporter pieces together the story of a vanished observatory.",
+      "type": "movie",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "crime",
+        "drama"
+      ],
+      "audio": [
+        "english"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2024,
+      "minutes": 104,
+      "poster": "/art/glass-county.jpg",
+      "backdrop": "/art/glass-county.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.6,
+      "popularity": 94,
+      "added": "2026-01-09"
+    },
+    {
+      "id": "fixture-8",
+      "slug": "orbit-of-dust",
+      "title": "Orbit of Dust",
+      "description": "A repair crew takes an unlikely assignment on a drifting station.",
+      "type": "movie",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "action",
+        "science-fiction"
+      ],
+      "audio": [
+        "english"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2023,
+      "minutes": 105,
+      "poster": "/art/orbit-of-dust.jpg",
+      "backdrop": "/art/orbit-of-dust.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.7,
+      "popularity": 93,
+      "added": "2026-01-08"
+    },
+    {
+      "id": "fixture-9",
+      "slug": "the-ledger-room",
+      "title": "The Ledger Room",
+      "description": "A junior investigator tracks a trail of coded receipts through Mumbai.",
+      "type": "series",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "crime",
+        "thriller"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2025,
+      "poster": "/art/the-ledger-room.jpg",
+      "backdrop": "/art/the-ledger-room.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.8,
+      "popularity": 92,
+      "added": "2026-01-07"
+    },
+    {
+      "id": "fixture-10",
+      "slug": "north-of-tomorrow",
+      "title": "North of Tomorrow",
+      "description": "A team mapping the Arctic finds evidence of a city erased from the record.",
+      "type": "series",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "adventure",
+        "mystery"
+      ],
+      "audio": [
+        "english"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2026,
+      "poster": "/art/north-of-tomorrow.jpg",
+      "backdrop": "/art/north-of-tomorrow.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.9,
+      "popularity": 91,
+      "added": "2026-01-06"
+    },
+    {
+      "id": "fixture-11",
+      "slug": "lantern-coast",
+      "title": "Lantern Coast",
+      "description": "Three siblings return to a fishing town to reopen its cinema.",
+      "type": "series",
+      "industry": "tamil-cinema",
+      "language": "tamil",
+      "genres": [
+        "family",
+        "drama"
+      ],
+      "audio": [
+        "tamil"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2024,
+      "poster": "/art/lantern-coast.jpg",
+      "backdrop": "/art/lantern-coast.jpg",
+      "classification": "Unrated fixture",
+      "rating": 8,
+      "popularity": 90,
+      "added": "2026-01-05"
+    },
+    {
+      "id": "fixture-12",
+      "slug": "sunday-table",
+      "title": "Sunday Table",
+      "description": "Neighbours share stories over a weekly dinner that never goes to plan.",
+      "type": "tv",
+      "industry": "bollywood",
+      "language": "hindi",
+      "genres": [
+        "family",
+        "comedy"
+      ],
+      "audio": [
+        "hindi"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "in",
+      "year": 2025,
+      "poster": "/art/sunday-table.jpg",
+      "backdrop": "/art/sunday-table.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7,
+      "popularity": 89,
+      "added": "2026-01-04"
+    },
+    {
+      "id": "fixture-13",
+      "slug": "field-notes",
+      "title": "Field Notes",
+      "description": "Scientists document unusual habitats just outside familiar cities.",
+      "type": "tv",
+      "industry": "hollywood",
+      "language": "english",
+      "genres": [
+        "documentary",
+        "adventure"
+      ],
+      "audio": [
+        "english"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "us",
+      "year": 2024,
+      "poster": "/art/field-notes.jpg",
+      "backdrop": "/art/field-notes.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.1,
+      "popularity": 88,
+      "added": "2026-01-03"
+    },
+    {
+      "id": "fixture-14",
+      "slug": "aurora-market",
+      "title": "Aurora Market",
+      "description": "A night market becomes the backdrop for small stories about second chances.",
+      "type": "tv",
+      "industry": "korean-cinema",
+      "language": "korean",
+      "genres": [
+        "romance",
+        "drama"
+      ],
+      "audio": [
+        "korean"
+      ],
+      "subtitles": [
+        "english"
+      ],
+      "country": "kr",
+      "year": 2026,
+      "poster": "/art/aurora-market.jpg",
+      "backdrop": "/art/aurora-market.jpg",
+      "classification": "Unrated fixture",
+      "rating": 7.2,
+      "popularity": 87,
+      "added": "2026-01-02"
+    }
+  ]
+}

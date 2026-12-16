@@ -54,3 +54,15 @@ navigate to updated URLs. apps/api is the FastAPI foundation. The
 diagnostics route queries FastAPI over HTTP. infrastructure/compose.yaml
 defines both services and an optional PostgreSQL development profile.
 P1.2 supplies schema and migration design.
+
+## P1.2 database boundary
+
+The API lifespan owns one synchronous SQLAlchemy engine per process.
+Psycopg operations run in synchronous FastAPI handlers, leaving async
+middleware free for request handling. The pool defaults to four
+connections and zero overflow. Acquisition, connection and statement
+timeouts default to three seconds. Request sessions close and roll back
+uncommitted work. Write handlers own explicit transactions before sending
+a response. Alembic and the seed use separate short-lived engines.
+Liveness remains independent of PostgreSQL. Readiness checks connectivity
+and the expected Alembic head. The web catalogue still uses P1.1 fixtures.

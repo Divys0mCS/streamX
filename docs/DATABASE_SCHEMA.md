@@ -1,0 +1,249 @@
+# P1.2 realized schema
+
+Introspected from PostgreSQL 17.10 at Alembic revision `0001_catalogue`. FK arrows in the diagram run from child to parent.
+
+## audio_tracks
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| role | VARCHAR(16) | yes |
+| asset_id | UUID | yes |
+| language | VARCHAR(48) | yes |
+| track_number | INTEGER | yes |
+| storage_key | VARCHAR | no |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (asset_id) → media_assets (id), delete CASCADE
+- Foreign key · (language) → languages (slug), delete RESTRICT
+- Unique · asset_id, track_number
+- Check · `track_number >= 0`
+- Check · `role::text = ANY (ARRAY['original'::character varying, 'dub'::character varying, 'descriptive'::character varying]::text[])`
+
+## classifications
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(48) | yes |
+| name | VARCHAR(80) | yes |
+
+- Primary key · slug
+- Unique · name
+
+## countries
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(48) | yes |
+| name | VARCHAR(80) | yes |
+
+- Primary key · slug
+- Unique · name
+
+## declared_audio_languages
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| title_id | UUID | yes |
+| language | VARCHAR(48) | yes |
+
+- Primary key · title_id, language
+- Foreign key · (language) → languages (slug), delete RESTRICT
+- Foreign key · (title_id) → titles (id), delete CASCADE
+
+## declared_subtitle_languages
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| title_id | UUID | yes |
+| language | VARCHAR(48) | yes |
+
+- Primary key · title_id, language
+- Foreign key · (language) → languages (slug), delete RESTRICT
+- Foreign key · (title_id) → titles (id), delete CASCADE
+
+## episodes
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| season_id | UUID | yes |
+| number | INTEGER | yes |
+| name | VARCHAR(180) | yes |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (season_id) → seasons (id), delete RESTRICT
+- Unique · season_id, number
+- Check · `number > 0`
+
+## genres
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(48) | yes |
+| name | VARCHAR(80) | yes |
+
+- Primary key · slug
+- Unique · name
+
+## industries
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(48) | yes |
+| name | VARCHAR(80) | yes |
+
+- Primary key · slug
+- Unique · name
+
+## languages
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(48) | yes |
+| name | VARCHAR(80) | yes |
+
+- Primary key · slug
+- Unique · name
+
+## media_assets
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| playable_id | UUID | yes |
+| version | INTEGER | yes |
+| status | VARCHAR(12) | yes |
+| duration_ms | INTEGER | no |
+| storage_key | VARCHAR | no |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (playable_id) → playables (id), delete RESTRICT
+- Unique · playable_id, version
+- Check · `duration_ms IS NULL OR duration_ms > 0`
+- Check · `status::text <> 'ready'::text OR duration_ms IS NOT NULL AND storage_key IS NOT NULL`
+- Check · `status::text = ANY (ARRAY['draft'::character varying, 'processing'::character varying, 'ready'::character varying, 'failed'::character varying, 'retired'::character varying]::text[])`
+- Check · `version > 0`
+
+## playables
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| movie_id | UUID | no |
+| movie_kind | VARCHAR(8) | no |
+| episode_id | UUID | no |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (episode_id) → episodes (id), delete RESTRICT
+- Foreign key · (movie_id, movie_kind) → titles (id, kind), delete RESTRICT
+- Unique · episode_id
+- Unique · movie_id
+- Check · `movie_id IS NOT NULL AND movie_kind IS NOT NULL AND movie_kind::text = 'movie'::text AND episode_id IS NULL OR movie_id IS NULL AND movie_kind IS NULL AND episode_id IS NOT NULL`
+
+## seasons
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| title_id | UUID | yes |
+| title_kind | VARCHAR(8) | yes |
+| number | INTEGER | yes |
+| name | VARCHAR(180) | yes |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (title_id, title_kind) → titles (id, kind), delete RESTRICT
+- Unique · title_id, number
+- Check · `title_kind::text = ANY (ARRAY['series'::character varying, 'tv'::character varying]::text[])`
+- Check · `number > 0`
+
+## subtitle_tracks
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| format | VARCHAR(16) | yes |
+| asset_id | UUID | yes |
+| language | VARCHAR(48) | yes |
+| track_number | INTEGER | yes |
+| storage_key | VARCHAR | no |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (asset_id) → media_assets (id), delete CASCADE
+- Foreign key · (language) → languages (slug), delete RESTRICT
+- Unique · asset_id, track_number
+- Check · `track_number >= 0`
+
+## title_countries
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| title_id | UUID | yes |
+| country | VARCHAR(48) | yes |
+
+- Primary key · title_id, country
+- Foreign key · (country) → countries (slug), delete RESTRICT
+- Foreign key · (title_id) → titles (id), delete CASCADE
+
+## title_genres
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| title_id | UUID | yes |
+| genre | VARCHAR(48) | yes |
+
+- Primary key · title_id, genre
+- Foreign key · (genre) → genres (slug), delete RESTRICT
+- Foreign key · (title_id) → titles (id), delete CASCADE
+- Index · ix_title_genres_genre_title (genre, title_id)
+
+## titles
+
+| Column | PostgreSQL type | Required |
+|---|---|---|
+| slug | VARCHAR(100) | yes |
+| name | VARCHAR(180) | yes |
+| synopsis | VARCHAR | yes |
+| kind | VARCHAR(8) | yes |
+| industry | VARCHAR(48) | yes |
+| original_language | VARCHAR(48) | yes |
+| classification | VARCHAR(48) | yes |
+| release_year | INTEGER | yes |
+| duration_ms | INTEGER | no |
+| poster | VARCHAR | yes |
+| backdrop | VARCHAR | yes |
+| rating | NUMERIC(3, 1) | yes |
+| popularity | INTEGER | yes |
+| added_on | DATE | yes |
+| id | UUID | yes |
+| created_at | TIMESTAMP | yes |
+| updated_at | TIMESTAMP | yes |
+
+- Primary key · id
+- Foreign key · (classification) → classifications (slug), delete RESTRICT
+- Foreign key · (industry) → industries (slug), delete RESTRICT
+- Foreign key · (original_language) → languages (slug), delete RESTRICT
+- Unique · id, kind
+- Unique · slug
+- Check · `duration_ms IS NULL OR duration_ms > 0`
+- Check · `kind::text = ANY (ARRAY['movie'::character varying, 'series'::character varying, 'tv'::character varying]::text[])`
+- Check · `popularity >= 0`
+- Check · `rating >= 0::numeric AND rating <= 10::numeric`
+- Check · `release_year >= 1888 AND release_year <= 2200`
+- Index · ix_titles_industry (industry)
+- Index · ix_titles_kind (kind)
+- Index · ix_titles_original_language (original_language)
+- Index · ix_titles_recent (added_on, id)
+- Index · ix_titles_release_year (release_year)

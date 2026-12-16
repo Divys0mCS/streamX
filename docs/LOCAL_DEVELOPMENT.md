@@ -167,3 +167,90 @@ running, execute apps/web/tests/browser.py with the API virtualenv's
 interpreter from repository root. Playwright can use system Chromium
 or an installed compatible browser. Set STREAMX_WEB_URL for alternate
 ports. STREAMX_EVIDENCE enables screenshots and the OpenAPI UI check.
+
+## P1.2 PostgreSQL
+
+Use PostgreSQL 17.10 locally. Reuse the PowerShell Python detection
+block above through the assignment of `$streamxPython`. On Linux use
+`uv sync --locked --python 3.12` in apps/api. On Windows use
+`uv sync --locked --python $streamxPython`. Node 24 is needed for the
+fixture consistency test. A native PostgreSQL alternative is supported
+if it has loopback networking and a dedicated local role and databases.
+
+For Compose set `STREAMX_DEV_DB_PASSWORD` in the shell or an ignored
+Compose environment file. Choose your own local password. From the
+repository root start the internal database:
+
+~~~sh
+docker compose -f infrastructure/compose.yaml --profile database up -d --wait postgres
+docker compose -f infrastructure/compose.yaml exec postgres pg_isready -U streamx -d streamx
+~~~
+
+These Docker commands also work in PowerShell. The Compose volume
+survives `docker compose -f infrastructure/compose.yaml --profile database down`.
+PostgreSQL is internal to the Compose network. To use the Compose API
+with it, set STREAMX_COMPOSE_DATABASE_URL to a Psycopg URL with hostname
+postgres, port 5432 and database streamx. Percent-encode characters in
+the credentials when forming the URL. Then run Compose up --build with
+the database profile and apply the migration using Compose exec api
+before testing readiness. In the cloud, the database-only service
+was verified. Prior API image builds encountered container network
+and TLS trust issues. Keep certificate verification enabled.
+
+For a verified native API workflow, use a native PostgreSQL service or
+a separate database container whose port is published to loopback only.
+Create distinct development and test databases, e.g. streamx_dev and
+streamx_test. A database owner can use `createdb streamx_dev` and
+`createdb streamx_test` with their normal local PostgreSQL connection.
+Use an owner connection for migrations. In another deployment grant
+the app only CONNECT, USAGE and required table permissions. Keep
+passwords outside Git and avoid shell history or logs with URL values.
+
+In apps/api, after supplying your development URL through an approved
+local secret mechanism, use the following Linux workflow.
+
+~~~sh
+# STREAMX_DATABASE_URL is set to your development database Psycopg URL.
+uv run --locked alembic upgrade head
+uv run --locked alembic current
+uv run --locked alembic check
+uv run --locked python -m app.db.seed
+# STREAMX_TEST_DATABASE_URL points to a separate empty *_test database.
+uv run --locked pytest -q
+uv run --locked python -m app
+~~~
+
+PowerShell in apps/api with the same URL variables set via
+`$env:STREAMX_DATABASE_URL` and `$env:STREAMX_TEST_DATABASE_URL`:
+
+~~~powershell
+uv run --locked alembic upgrade head
+uv run --locked alembic current
+uv run --locked alembic check
+uv run --locked python -m app.db.seed
+uv run --locked pytest -q
+uv run --locked python -m app
+~~~
+
+Start the frontend as in P1.1 and visit /diagnostics. The test harness
+requires a database name ending in _test with an empty public schema
+or an empty Alembic version table. It upgrades, checks, downgrades and
+re-upgrades the test database. Never run downgrade against development
+data. Readiness distinguishes unconfigured URL, database failure or
+missing migration. Restart FastAPI after editing its database settings.
+
+To back up and restore a local Compose development volume, use a new
+restore database. The dump is written inside the container and
+transferred with Docker cp, avoiding PowerShell binary redirection.
+
+~~~sh
+docker compose -f infrastructure/compose.yaml exec -T postgres pg_dump -U streamx -Fc -f /tmp/streamx.dump streamx
+docker compose -f infrastructure/compose.yaml cp postgres:/tmp/streamx.dump ./streamx.dump
+docker compose -f infrastructure/compose.yaml exec -T postgres createdb -U streamx streamx_restore
+docker compose -f infrastructure/compose.yaml cp ./streamx.dump postgres:/tmp/streamx-restore.dump
+docker compose -f infrastructure/compose.yaml exec -T postgres pg_restore -U streamx --exit-on-error -d streamx_restore /tmp/streamx-restore.dump
+~~~
+
+Protect backups like database data. Use Ctrl+C for native services or
+Compose down for containers. Windows commands are documented, with
+validation performed on Linux.

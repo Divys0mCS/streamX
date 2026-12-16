@@ -1,6 +1,8 @@
 services:
   api:
     build: ../apps/api
+    environment:
+      STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
     ports:
       - "127.0.0.1:8100:8100"
     healthcheck:
@@ -23,7 +25,7 @@ services:
     environment:
       POSTGRES_DB: streamx
       POSTGRES_USER: streamx
-      POSTGRES_PASSWORD: ${STREAMX_DEV_DB_PASSWORD:-local-development-only}
+      POSTGRES_PASSWORD: ${STREAMX_DEV_DB_PASSWORD:-}
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "streamx", "-d", "streamx"]
       interval: 5s

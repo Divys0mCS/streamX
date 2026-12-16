@@ -354,3 +354,59 @@ not connect to files.pythonhosted.org, and a host-network retry failed
 with UnknownIssuer. Container startup and the database profile remain
 unverified. The verified workflow uses native Linux processes.
 GitHub Actions results depend on an actual run for the submitted commit.
+
+## P1.2 PostgreSQL foundation
+
+PR #7 remained open and fetched main was 6f67c95. Work is on
+phase-1.2 above P1.1 commit b1d9f21. The six experiment trees and
+frontend fixture adapter match that baseline.
+
+Validated PostgreSQL 17.10 on a loopback port with separate development
+and test databases. The Compose database-only service reached healthy
+on its private network. Alembic revision 0001_catalogue upgraded from
+empty, downgraded the disposable test database, re-upgraded and passed
+drift checks. Two seed executions produced 14 titles, 28 genre links,
+15 declared audio links, 14 declared subtitle links, six seasons, six
+episodes and 14 playables. Media assets and physical tracks remained
+empty. Backup and restore to a fresh database returned 14 titles.
+Database readiness returned HTTP 200 with ready state, and failure
+and unconfigured conditions returned HTTP 503 in integration tests.
+
+All 28 API tests passed, including 22 new cases. All 54 Phase 0 Python
+tests, Node sync assertions, and browser regressions for P0.1 and
+P0.3–P0.6 passed. P0.1 used an ephemeral port. The P1.1 browser workflow
+passed against the production frontend with live database diagnostics.
+Production build, ESLint, TypeScript, Ruff, strict mypy, compilation,
+uv dependency compatibility and Git whitespace checks passed.
+
+The API suite still emits the existing Starlette TestClient deprecation
+warning. GitHub Actions was updated for isolated PostgreSQL testing.
+It has not run for the uncommitted changes. The full Compose application
+build and Windows workflow remain unverified. See DATABASE_SCHEMA.md
+for the introspected table and constraint inventory.
+
+### P1.2 final checkpoint
+
+GitHub confirmed PR #7 merged at ed0f0b6. Fetched main and the local
+P1.1 parent b1d9f21 have identical trees, so the P1.2 PR targets main
+with only database milestone changes. All Phase 0 experiments and
+the P1.1 fixture source remain unchanged.
+
+The checkpoint ran all 82 Python tests, including the database suite
+against a fresh disposable PostgreSQL 17.10 database. Upgrade,
+downgrade, re-upgrade, drift, seed idempotency, constraints, request
+rollback and readiness checks passed. The production build and
+Chromium browser workflow with live PostgreSQL readiness passed, as
+did the earlier browser regressions and Node sync assertions.
+TypeScript, ESLint, Ruff, strict mypy, compilation and uv compatibility
+checks passed. Starlette still reports its TestClient deprecation.
+
+The Python lock resolved with uv. PyPI metadata returned no active
+advisories for the 36 locked registry releases. Official npm audit
+reported zero vulnerabilities. This covers package advisories and
+does not audit bundled native code, container images or OS packages.
+Vulnerability and license review used existing package registries and
+metadata. Local credentials, environment overrides, backups, caches
+and generated evidence remain outside Git. Docker database-only
+operation was verified previously. Full application image builds and
+Windows reproduction remain unverified.

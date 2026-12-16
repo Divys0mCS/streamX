@@ -83,3 +83,12 @@ after the requested sort. Bound queries and page size, return total
 and page metadata, and expose published results only. See
 CATALOGUE_DESIGN.md for the fixture version of the contract. P1.1
 implements health and metadata. These catalogue routes remain proposed.
+
+## P1.2 operational readiness
+
+GET /api/v1/ready returns HTTP 200 with status ready and database ready
+when PostgreSQL responds and the expected Alembic head is installed.
+HTTP 503 returns status not_ready and a database value of unconfigured,
+unavailable or migration_required. Liveness endpoints remain independent.
+Readiness responses omit connection details and are not cached. The
+diagnostics page fetches live state server-side.
