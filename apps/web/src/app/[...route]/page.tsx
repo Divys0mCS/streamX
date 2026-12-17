@@ -58,7 +58,7 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
 export default async function Route({params,searchParams}:Props){
  const [path,slug,...rest]=(await params).route;
  if(rest.length) notFound();
- if(path==='watch'&&slug) return /^[a-f0-9-]{36}$/.test(slug)?<Player playable={slug}/>:notFound();
+ if(path==='watch'&&slug) return /^[a-f0-9-]{36}$/.test(slug)?<Player key={slug} playable={slug}/>:notFound();
  const raw=await searchParams;
  if(slug) return <Details path={path} slug={slug} raw={raw}/>;
  if(Object.hasOwn(placeholders,path)){

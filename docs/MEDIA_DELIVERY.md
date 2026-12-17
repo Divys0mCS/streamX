@@ -177,3 +177,63 @@ remains on 8175. The test checks real playback, both network paths, account
 isolation and revocation. It advances the browser clock to exercise the
 player's expiration timer. The PostgreSQL integration test independently
 checks server expiration of a session.
+
+## P1.6 single-rendition HLS
+
+Follow the P1.5 setup above through MP4 registration. Keep the source UUID
+printed by each registration command. The HLS command packages an existing
+authorized MP4 and inherits its provenance. A local derivative shares the
+parent's owned asset and stores a package beside the private MP4. The Signal
+Beyond derivative stays at the independent origin. The origin can be started
+before packaging and serves the HLS objects as soon as registration succeeds.
+
+On Linux, in `apps/api` with the same database and private media root:
+
+~~~sh
+uv run --locked python -m app.media.hls_register "$LOCAL_MP4_SOURCE"
+uv run --locked python -m app.media.hls_register "$REMOTE_MP4_SOURCE" --origin-folder ./local-media/demo-origin
+~~~
+
+On Windows PowerShell, with the source UUIDs assigned in the terminal:
+
+~~~powershell
+uv run --locked python -m app.media.hls_register $localMp4Source
+uv run --locked python -m app.media.hls_register $remoteMp4Source --origin-folder ./local-media/demo-origin
+~~~
+
+Use the local command for movie and episode sources. HLS priority defaults to 5
+and the P1.5 MP4 priority defaults to 10. Retain an MP4-first title for comparison
+by passing `--priority 15` when first registering its HLS derivative. Identical
+registration verifies the package again and returns the existing source ID.
+Run `npm ci --ignore-scripts` to install the locked web dependencies, then
+start the web and API servers as above. Open a packaged title and select Play.
+Native HLS is preferred when advertised by the browser. Other compatible
+browsers use the pinned HLS.js 1.6.13, licensed under Apache-2.0.
+
+FFmpeg encodes 24 fps H.264 with closed two-second GOPs and one AAC stream,
+then writes a VOD media playlist with independently decodable MPEG-TS
+segments. Registration checks file names and counts, total duration, segment
+frame counts and starting keyframes, and decodes both tracks in each segment
+before publishing. The operator-owned package directory must remain immutable
+while registered. The profile has no variant ladder or subtitle rendition.
+
+Every local request resolves a manifest or listed segment against the
+source bound to the owning login. Both playlist and segments use no-store.
+Revoking the parent MP4 registration also denies further requests to its
+HLS derivative. A CSRF-protected renewal extends the same session ID by up to
+20 minutes at a time, bounded by login, existing idle policy, and rights
+expiry. Expired or revoked playback sessions require a new authorized start.
+Renewal does not change the authentication session or extend its idle window.
+Media already buffered, an in-flight response, and independently reachable
+remote URLs are outside request-time revocation.
+
+Install Chromium and Playwright as described above. From the repository root
+run `apps/api/.venv/bin/python apps/web/tests/hls_browser.py`. In PowerShell
+use `& .\apps\api\.venv\Scripts\python.exe .\apps\web\tests\hls_browser.py`.
+The browser workflow expects local HLS for The Last Monsoon and The Ledger
+Room S1E1, remote HLS for Signal Beyond, and MP4-first playback for Sunday Table
+S1E1. Optional `STREAMX_HLS_EVIDENCE` writes screenshots and redacted HTTP
+observations outside the repository. For affected backend tests, stop the demo
+origin so port 8175 is free and run `uv run --locked pytest -q
+tests/test_hls_playback.py tests/test_playback.py tests/test_catalogue.py
+tests/test_identity.py` in `apps/api` with a disposable test database.

@@ -9,7 +9,10 @@ async function proxy(request:NextRequest,context:Context):Promise<Response> {
   const create=method==='POST'&&parts.length===0;
   const session=parts.length===1&&id.test(parts[0])&&['GET','DELETE'].includes(method);
   const media=parts.length===2&&id.test(parts[0])&&parts[1]==='media'&&['GET','HEAD'].includes(method);
-  if(!create&&!session&&!media) return new Response(null,{status:404});
+  const renew=method==='POST'&&parts.length===2&&id.test(parts[0])&&parts[1]==='renew';
+  const hls=parts.length===3&&id.test(parts[0])&&parts[1]==='hls'
+    && /^(index\.m3u8|part[0-9]{4}\.ts)$/.test(parts[2])&&['GET','HEAD'].includes(method);
+  if(!create&&!session&&!media&&!renew&&!hls) return new Response(null,{status:404});
   const headers=new Headers();
   for(const field of ['cookie','origin','x-csrf-token','content-type','range']){
     const value=request.headers.get(field);

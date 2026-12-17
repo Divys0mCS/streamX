@@ -170,3 +170,20 @@ return 404. Bad input is rejected and the per-login cap can return 429.
 Public title and episode responses use playback_available with a playable_id
 when eligible. Movie details can include an independent official destination.
 See [HTTP delivery](MEDIA_DELIVERY.md).
+
+## P1.6 HLS and renewal
+
+| Method and path | Result |
+|---|---|
+| POST /api/v1/playback/sessions/{id}/renew | 200 descriptor for the same valid session and source |
+| GET or HEAD /api/v1/playback/sessions/{id}/hls/index.m3u8 | Protected VOD playlist, `application/vnd.apple.mpegurl` |
+| GET or HEAD /api/v1/playback/sessions/{id}/hls/partNNNN.ts | Registered MPEG-TS segment, `video/mp2t` |
+
+HLS descriptors use `player: "hls"` and `source_type: "local_hls"` or
+`"remote_hls"`. Local HLS references use the same-origin playback relay with
+relative segment references. Remote references point to the fixed opt-in
+synthetic origin. Each local request needs a valid owning login, active
+playback session, published title and eligible source. Wrong owners, expired
+sessions and out-of-package objects return 404, with 401 for missing or
+invalid login. Renewal has no request body and uses the existing Origin
+and CSRF checks. MP4 descriptors and routes retain their previous shape.

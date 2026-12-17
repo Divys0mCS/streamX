@@ -1,7 +1,7 @@
-"""Playback control, session validation and protected single-range MP4."""
+"""Playback control, session validation and protected MP4 and HLS."""
 
 from datetime import datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -10,9 +10,10 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth.models import LoginSession, User
-from ..auth.routes import active, now, resolve, unauthorized
+from ..auth.routes import IDLE, active, now, resolve, unauthorized
 from ..auth.security import AuthError, Cookies, csrf_for
 from ..db.session import request_session
+from .hls import MANIFEST, deliver_hls, playlist
 from .models import MediaSource, PlaybackSession
 from .providers import capabilities, checked_remote
 from .resolver import find
@@ -26,10 +27,13 @@ class CreatePlayback(BaseModel):
     playable_id: UUID
 
 
+SourceKind = Literal["local_mp4", "remote_mp4", "local_hls", "remote_hls"]
+
+
 class Playback(BaseModel):
     id: UUID
-    source_type: Literal["local_mp4", "remote_mp4"]
-    player: Literal["native_mp4"] = "native_mp4"
+    source_type: SourceKind
+    player: Literal["native_mp4", "hls"]
     playback_available: Literal[True] = True
     expires_at: datetime
     reference: str
@@ -42,28 +46,48 @@ def missing() -> AuthError:
 
 
 def descriptor(session: PlaybackSession, source: MediaSource) -> Playback:
-    local = source.kind == "local_mp4"
+    kind = cast(SourceKind, source.kind)
+    hls = kind.endswith("_hls")
+    if kind.startswith("local_"):
+        suffix = f"hls/{MANIFEST}" if hls else "media"
+        reference = f"/playback-api/{session.id}/{suffix}"
+    else:
+        reference = checked_remote(source.provider, source.external_ref, kind)
     return Playback(
         id=session.id,
-        source_type="local_mp4" if local else "remote_mp4",
+        source_type=kind,
+        player="hls" if hls else "native_mp4",
         expires_at=session.expires_at,
-        reference=f"/playback-api/{session.id}/media"
-        if local
-        else checked_remote(source.provider, source.external_ref),
-        capabilities=capabilities(source.kind),
+        reference=reference,
+        capabilities=capabilities(kind),
         attribution=source.attribution,
     )
 
 
 def usable(source: MediaSource, key: str | None) -> bool:
     try:
-        if source.kind == "local_mp4" and key:
-            LocalStorage.configured().size(key)
+        if source.kind.startswith("local_"):
+            if not key:
+                return False
+            storage = LocalStorage.configured()
+            if source.kind == "local_hls":
+                playlist(storage.path(key).with_suffix(".hls"))
+            else:
+                storage.size(key)
         else:
-            checked_remote(source.provider, source.external_ref)
+            checked_remote(source.provider, source.external_ref, source.kind)
     except (OSError, ValueError):
         return False
     return True
+
+
+def expiry(stamp: datetime, login: LoginSession, source: MediaSource) -> datetime:
+    return min(
+        stamp + timedelta(minutes=20),
+        login.expires_at,
+        login.last_active_at + IDLE,
+        source.rights_expires_at or login.expires_at,
+    )
 
 
 def router_for(origins: list[str]) -> APIRouter:
@@ -90,7 +114,7 @@ def router_for(origins: list[str]) -> APIRouter:
 
     def owned(
         request: Request, db: Session, id: UUID, write: bool = False
-    ) -> PlaybackSession:
+    ) -> tuple[PlaybackSession, LoginSession]:
         login, user = identify(request, db, write)
         row = db.scalar(
             select(PlaybackSession).where(
@@ -103,7 +127,7 @@ def router_for(origins: list[str]) -> APIRouter:
         )
         if row is None:
             raise missing()
-        return row
+        return row, login
 
     @router.post("/sessions", status_code=201)
     def create(body: CreatePlayback, request: Request, db: Db) -> Playback:
@@ -147,11 +171,7 @@ def router_for(origins: list[str]) -> APIRouter:
             user_id=user.id,
             source_id=source.id,
             created_at=stamp,
-            expires_at=min(
-                stamp + timedelta(minutes=20),
-                login.expires_at,
-                source.rights_expires_at or login.expires_at,
-            ),
+            expires_at=expiry(stamp, login, source),
         )
         db.add(row)
         db.flush()
@@ -161,15 +181,31 @@ def router_for(origins: list[str]) -> APIRouter:
 
     @router.get("/sessions/{id}")
     def get(id: UUID, request: Request, db: Db) -> Playback:
-        row = owned(request, db, id)
+        row, _ = owned(request, db, id)
         options = find(db, source=row.source_id)
         if not options or not usable(*options[0]):
             raise missing()
         return descriptor(row, options[0][0])
 
+    @router.post("/sessions/{id}/renew")
+    def renew(id: UUID, request: Request, db: Db) -> Playback:
+        row, login = owned(request, db, id, True)
+        options = find(db, source=row.source_id)
+        if not options or not usable(*options[0]):
+            raise missing()
+        source = options[0][0]
+        stamp = now()
+        deadline = expiry(stamp, login, source)
+        if row.expires_at <= stamp or deadline <= stamp:
+            raise missing()
+        row.expires_at = deadline
+        result = descriptor(row, source)
+        db.commit()
+        return result
+
     @router.delete("/sessions/{id}", status_code=204)
     def revoke(id: UUID, request: Request, db: Db) -> Response:
-        row = owned(request, db, id, True)
+        row, _ = owned(request, db, id, True)
         row.revoked_at = now()
         db.commit()
         return Response(status_code=204)
@@ -181,7 +217,7 @@ def router_for(origins: list[str]) -> APIRouter:
         "/sessions/{id}/media", response_model=None, operation_id="head_playback_media"
     )
     def media(id: UUID, request: Request, db: Db) -> Response:
-        row = owned(request, db, id)
+        row, _ = owned(request, db, id)
         options = find(db, source=row.source_id)
         if not options or options[0][0].kind != "local_mp4" or not options[0][1]:
             raise missing()
@@ -195,5 +231,22 @@ def router_for(origins: list[str]) -> APIRouter:
         except (OSError, ValueError):
             raise missing() from None
         return deliver(file, size, header, request.method == "HEAD")
+
+    @router.get("/sessions/{id}/hls/{name}", operation_id="get_playback_hls")
+    @router.head("/sessions/{id}/hls/{name}", operation_id="head_playback_hls")
+    def hls(id: UUID, name: str, request: Request, db: Db) -> Response:
+        row, _ = owned(request, db, id)
+        options = find(db, source=row.source_id)
+        if not options or options[0][0].kind != "local_hls" or not options[0][1]:
+            raise missing()
+        key = options[0][1]
+        db.rollback()
+        ranges = request.headers.getlist("range")
+        header = ranges[0] if len(ranges) == 1 else ("," if ranges else None)
+        try:
+            folder = LocalStorage.configured().path(key).with_suffix(".hls")
+            return deliver_hls(folder, name, header, request.method == "HEAD")
+        except (OSError, ValueError):
+            raise missing() from None
 
     return router
