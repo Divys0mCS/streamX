@@ -59,7 +59,10 @@ export function AccountForm({mode}:{mode:'login'|'register'}) {
     try {
       await mutate(mode,{email:String(form.get('email')??''),password,...(register?{display_name:String(form.get('display_name')??'')}: {})});
       if (register) setCreated(true);
-      else router.replace('/profile');
+      else {
+        const next = new URLSearchParams(window.location.search).get('next');
+        router.replace(next && /^\/watch\/[0-9a-f-]{36}$/.test(next) ? next : '/profile');
+      }
     } catch (error) {
       setError(error instanceof AccountError ? error.message : 'The account service is unavailable.');
     } finally {setPending(false);}

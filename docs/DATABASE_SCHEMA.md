@@ -273,3 +273,14 @@ Introspected from PostgreSQL 17.10 at Alembic revision `0001_catalogue`. FK arro
 No existing table keys or indexes changed. Downgrade removes these
 columns and the new duration check. Preserve a backup before downgrading
 a database with publication changes or populated episode metadata.
+
+## P1.5 ownership
+
+Each media source references one playable. A local source associates an
+asset using both asset ID and playable ID so that ownership is enforced
+by PostgreSQL. External sources carry a provider and reference. Source
+fingerprints make repeated registration deterministic within a playable.
+Playback sessions reference a source and the login/user pair through a
+composite foreign key. Deleting a login removes dependent
+playback sessions. Sources with dependent sessions cannot be deleted. Registry timestamps and rights expiration allow selection
+to fail closed.

@@ -83,9 +83,11 @@ class PublicTitle(BaseModel):
     year: int
     duration_ms: int | None
     classification: str
+    official_destination: str | None = None
     poster: str
     backdrop: str
-    playback_available: Literal[False] = False
+    playback_available: bool = False
+    playable_id: UUID | None = None
 
 
 class TitlePage(BaseModel):
@@ -108,4 +110,5 @@ class PublicSeason(BaseModel):
 class PublicEpisode(PublicSeason):
     synopsis: str | None
     duration_ms: int | None
-    playback_available: Literal[False] = False
+    playback_available: bool = False
+    playable_id: UUID | None = None

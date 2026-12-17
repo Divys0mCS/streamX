@@ -22,3 +22,16 @@ handling, CSRF validation, process-local request limits and role
 revocation described in [authentication](AUTHENTICATION.md). Email
 verification, reset, distributed rate limits, deployment TLS and
 monitoring are outside this local milestone.
+
+## P1.5 media boundary
+
+Playback writes reuse login and CSRF checks. Reads require the same owning
+login and recheck publication and source rights. Streaming releases the
+database connection before returning bounded media chunks. File keys are
+digest-shaped and resolved inside an operator-controlled private root.
+The native player uses a restricted media policy and credentialless remote
+requests. The demo origin is opt-in, exact-address loopback only, and
+rejects application credentials. Arbitrary remote fetches and embeds are
+outside the delivery API. Production deployments must suppress or redact
+playback URLs in access logs. A protected range already in flight, buffered
+bytes and a directly reachable provider URL cannot be recalled.

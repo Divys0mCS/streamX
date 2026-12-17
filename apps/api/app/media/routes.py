@@ -1,0 +1,199 @@
+"""Playback control, session validation and protected single-range MP4."""
+
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import Session
+
+from ..auth.models import LoginSession, User
+from ..auth.routes import active, now, resolve, unauthorized
+from ..auth.security import AuthError, Cookies, csrf_for
+from ..db.session import request_session
+from .models import MediaSource, PlaybackSession
+from .providers import capabilities, checked_remote
+from .resolver import find
+from .storage import LocalStorage, deliver
+
+Db = Annotated[Session, Depends(request_session)]
+
+
+class CreatePlayback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    playable_id: UUID
+
+
+class Playback(BaseModel):
+    id: UUID
+    source_type: Literal["local_mp4", "remote_mp4"]
+    player: Literal["native_mp4"] = "native_mp4"
+    playback_available: Literal[True] = True
+    expires_at: datetime
+    reference: str
+    capabilities: dict[str, bool]
+    attribution: str
+
+
+def missing() -> AuthError:
+    return AuthError(404, "PLAYBACK_UNAVAILABLE", "Playback is unavailable.")
+
+
+def descriptor(session: PlaybackSession, source: MediaSource) -> Playback:
+    local = source.kind == "local_mp4"
+    return Playback(
+        id=session.id,
+        source_type="local_mp4" if local else "remote_mp4",
+        expires_at=session.expires_at,
+        reference=f"/playback-api/{session.id}/media"
+        if local
+        else checked_remote(source.provider, source.external_ref),
+        capabilities=capabilities(source.kind),
+        attribution=source.attribution,
+    )
+
+
+def usable(source: MediaSource, key: str | None) -> bool:
+    try:
+        if source.kind == "local_mp4" and key:
+            LocalStorage.configured().size(key)
+        else:
+            checked_remote(source.provider, source.external_ref)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def router_for(origins: list[str]) -> APIRouter:
+    cookies = Cookies(origins)
+    router = APIRouter(prefix="/api/v1/playback", tags=["Playback"])
+
+    def identify(
+        request: Request, db: Session, write: bool = False
+    ) -> tuple[LoginSession, User]:
+        raw = cookies.cookie(request, cookies.session)
+        if raw is None:
+            raise unauthorized()
+        if write:
+            cookies.validate(request, csrf_for(raw))
+        context = resolve(db, raw, lock=write)
+        if context is None:
+            raise unauthorized()
+        login, user = context
+        if write:
+            db.refresh(login)
+            if not active(login, user, now()):
+                raise unauthorized()
+        return login, user
+
+    def owned(
+        request: Request, db: Session, id: UUID, write: bool = False
+    ) -> PlaybackSession:
+        login, user = identify(request, db, write)
+        row = db.scalar(
+            select(PlaybackSession).where(
+                PlaybackSession.id == id,
+                PlaybackSession.login_id == login.id,
+                PlaybackSession.user_id == user.id,
+                PlaybackSession.revoked_at.is_(None),
+                PlaybackSession.expires_at > now(),
+            )
+        )
+        if row is None:
+            raise missing()
+        return row
+
+    @router.post("/sessions", status_code=201)
+    def create(body: CreatePlayback, request: Request, db: Db) -> Playback:
+        login, user = identify(request, db, True)
+        options = find(db, playable=body.playable_id)
+        source = next(
+            (candidate for candidate, key in options if usable(candidate, key)), None
+        )
+        if source is None:
+            raise missing()
+        stamp = now()
+        expired = (
+            select(PlaybackSession.id)
+            .where(
+                PlaybackSession.login_id == login.id,
+                or_(
+                    PlaybackSession.expires_at <= stamp,
+                    PlaybackSession.revoked_at.is_not(None),
+                ),
+            )
+            .limit(100)
+        )
+        db.execute(delete(PlaybackSession).where(PlaybackSession.id.in_(expired)))
+        from sqlalchemy import func
+
+        if (
+            db.scalar(
+                select(func.count())
+                .select_from(PlaybackSession)
+                .where(PlaybackSession.login_id == login.id)
+            )
+            or 0
+        ) >= 24:
+            raise AuthError(
+                429,
+                "PLAYBACK_LIMIT",
+                "Close a playback session before opening another.",
+            )
+        row = PlaybackSession(
+            login_id=login.id,
+            user_id=user.id,
+            source_id=source.id,
+            created_at=stamp,
+            expires_at=min(
+                stamp + timedelta(minutes=20),
+                login.expires_at,
+                source.rights_expires_at or login.expires_at,
+            ),
+        )
+        db.add(row)
+        db.flush()
+        result = descriptor(row, source)
+        db.commit()
+        return result
+
+    @router.get("/sessions/{id}")
+    def get(id: UUID, request: Request, db: Db) -> Playback:
+        row = owned(request, db, id)
+        options = find(db, source=row.source_id)
+        if not options or not usable(*options[0]):
+            raise missing()
+        return descriptor(row, options[0][0])
+
+    @router.delete("/sessions/{id}", status_code=204)
+    def revoke(id: UUID, request: Request, db: Db) -> Response:
+        row = owned(request, db, id, True)
+        row.revoked_at = now()
+        db.commit()
+        return Response(status_code=204)
+
+    @router.get(
+        "/sessions/{id}/media", response_model=None, operation_id="get_playback_media"
+    )
+    @router.head(
+        "/sessions/{id}/media", response_model=None, operation_id="head_playback_media"
+    )
+    def media(id: UUID, request: Request, db: Db) -> Response:
+        row = owned(request, db, id)
+        options = find(db, source=row.source_id)
+        if not options or options[0][0].kind != "local_mp4" or not options[0][1]:
+            raise missing()
+        key = options[0][1]
+        ranges = request.headers.getlist("range")
+        header = ranges[0] if len(ranges) == 1 else ("," if ranges else None)
+        # Release the connection before streaming. New requests reauthorize.
+        db.rollback()
+        try:
+            file, size = LocalStorage.configured().open(key)
+        except (OSError, ValueError):
+            raise missing() from None
+        return deliver(file, size, header, request.method == "HEAD")
+
+    return router

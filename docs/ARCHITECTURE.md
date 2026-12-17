@@ -86,3 +86,13 @@ auth APIs remain separate. Pages display an unavailable state on
 dependency failure and use database-backed empty states for valid
 queries. Fixture definitions are retained for seed export and parity
 tests. See ADR-021.
+
+## P1.5 progressive playback
+
+The catalogue still uses PostgreSQL as its authority. Title and episode
+availability derives from the media source registry. The playback resolver
+selects an eligible source and creates a short-lived session after login
+and CSRF validation. The native player streams a protected MP4 from
+FastAPI through Next.js, or opens an approved direct remote source without
+application credentials. The database stores registration metadata only.
+See [hybrid media sources](MEDIA_SOURCE_ARCHITECTURE.md).

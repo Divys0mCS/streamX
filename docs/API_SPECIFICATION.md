@@ -150,3 +150,23 @@ Example query tested against PostgreSQL:
 `/titles?industry=hollywood&genres=mystery,science-fiction&year=2025&language=english`.
 The response contained one title, Signal Beyond, with English original
 language, declared English and Hindi audio and playback unavailable.
+
+## P1.5 protected playback
+
+| Method and path | Result |
+|---|---|
+| POST /api/v1/playback/sessions | 201, accepts a JSON object with a playable_id UUID |
+| GET /api/v1/playback/sessions/{id} | 200, current descriptor for the owning login |
+| DELETE /api/v1/playback/sessions/{id} | 204, revokes the owning login's playback session |
+| GET or HEAD /api/v1/playback/sessions/{id}/media | Local MP4, 200 or 206, or 416 for an unsupported or invalid range |
+
+The descriptor includes id, source_type, player, playback_available,
+expires_at, reference, capabilities and attribution. For local sources
+the browser reference is a same-origin Next.js relay. For the remote demo
+it is the fixed loopback media URL. No private object keys are returned.
+State changes require the existing cookie, Origin and CSRF checks. Missing
+credentials return 401. Unknown or ineligible sessions and protected media
+return 404. Bad input is rejected and the per-login cap can return 429.
+Public title and episode responses use playback_available with a playable_id
+when eligible. Movie details can include an independent official destination.
+See [HTTP delivery](MEDIA_DELIVERY.md).

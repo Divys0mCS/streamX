@@ -51,3 +51,10 @@ search and title details. Apply the latest Alembic migration and seed
 a local database before starting the web app. See
 [local catalogue setup](docs/LOCAL_DEVELOPMENT.md#p14-catalogue) and
 [the discovery contract](docs/CATALOGUE_DESIGN.md#p14-persistent-discovery).
+
+### P1.5 · Synthetic playback lab
+
+The persistent catalogue can play registered, authorized MP4 sources through a
+native browser player. The synthetic lab includes private local delivery and
+a separate loopback media origin. Follow the [media delivery guide](docs/MEDIA_DELIVERY.md)
+and the [provenance policy](docs/CONTENT_PROVENANCE.md).

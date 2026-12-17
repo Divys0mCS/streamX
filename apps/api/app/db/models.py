@@ -198,6 +198,7 @@ class MediaAsset(Identified, Timestamped, Base):
             name="ready_metadata",
         ),
         UniqueConstraint("playable_id", "version"),
+        UniqueConstraint("id", "playable_id", name="uq_media_assets_id_playable"),
     )
     playable_id: Mapped[UUID] = mapped_column(
         ForeignKey("playables.id", ondelete="RESTRICT")

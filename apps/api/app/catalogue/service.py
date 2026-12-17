@@ -7,12 +7,14 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.orm import Session
 
 from ..db.models import Title
+from ..media.resolver import official_for_title
 from . import repository
 from .schemas import Filters, PublicTitle, TitlePage
 
 
 def serialize(row: RowMapping) -> PublicTitle:
     values = dict(row)
+    values["playback_available"] = values["playable_id"] is not None
     for field in ("genres", "countries", "audio", "subtitles"):
         values[field] = values[field] or []
     for field in ("poster", "backdrop"):
@@ -49,4 +51,6 @@ def get_title(db: Session, slug: str) -> PublicTitle:
     )
     if row is None:
         raise HTTPException(404)
-    return serialize(row)
+    result = serialize(row)
+    result.official_destination = official_for_title(db, result.id)
+    return result

@@ -301,3 +301,11 @@ evidence set STREAMX_CATALOGUE_EVIDENCE to a directory outside the repo.
 The opt-in metadata probe uses STREAMX_CATALOGUE_PROBE_URL only on
 the dedicated loopback streamx_p14_browser database with disposable
 seeded data. The probe restores the changed name in finally.
+
+## P1.5 playback
+
+See [media delivery](MEDIA_DELIVERY.md) for Linux and PowerShell commands,
+synthetic FFmpeg generation, registration and the second loopback origin.
+Keep port 8175 free when running the automated backend playback tests.
+From `apps/api` set `STREAMX_TEST_DATABASE_URL` to an empty disposable
+PostgreSQL database and run `uv run --locked pytest -q`.

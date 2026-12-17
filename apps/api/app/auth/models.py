@@ -3,7 +3,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.models import Base, Identified, Timestamped
@@ -41,6 +48,7 @@ class LoginSession(Identified, Timestamped, Base):
         CheckConstraint(
             "revoked_at IS NULL OR revoked_at >= created_at", name="revocation"
         ),
+        UniqueConstraint("id", "user_id", name="uq_login_sessions_id_user"),
         Index("ix_login_sessions_cleanup", "last_active_at", "id"),
     )
     user_id: Mapped[UUID] = mapped_column(

@@ -3,15 +3,16 @@ import {cache} from 'react';
 import type {Reference, References} from './discovery';
 
 export type Title = {
+  official_destination:string|null;
   id:string; slug:string; title:string; description:string;
   type:'movie'|'series'|'tv'; industry:string; genres:string[];
   language:string; audio:string[]; subtitles:string[]; countries:string[];
   year:number; duration_ms:number|null; classification:string; poster:string; backdrop:string;
-  playback_available:false;
+  playback_available:boolean; playable_id:string|null;
 };
 export type TitlePage = {items:Title[]; total:number; page:number; page_size:number; pages:number; has_next:boolean; has_previous:boolean};
 export type Season = {id:string; number:number; name:string};
-export type Episode = Season & {synopsis:string|null; duration_ms:number|null; playback_available:false};
+export type Episode = Season & {synopsis:string|null; duration_ms:number|null; playback_available:boolean; playable_id:string|null};
 
 function object(data:unknown): Record<string,unknown> {
   if (!data || typeof data!=='object' || Array.isArray(data)) throw new Error('Unexpected catalogue response');
@@ -47,13 +48,14 @@ function artwork(value:unknown):string {
 }
 function title(value:unknown):Title {
   const x=object(value);
-  if ((x.type!=='movie'&&x.type!=='series'&&x.type!=='tv')||x.playback_available!==false) throw new Error('Unsupported catalogue title');
+  if ((x.type!=='movie'&&x.type!=='series'&&x.type!=='tv')) throw new Error('Unsupported catalogue title');
   return {
+    official_destination:optional(x.official_destination,text),
     id:text(x.id),slug:slug(x.slug),title:text(x.title),description:text(x.description),type:x.type,
     industry:slug(x.industry),genres:array(x.genres,slug),language:slug(x.language),audio:array(x.audio,slug),
     subtitles:array(x.subtitles,slug),countries:array(x.countries,slug),
     year:count(x.year),duration_ms:optional(x.duration_ms,count),classification:text(x.classification),
-    poster:artwork(x.poster),backdrop:artwork(x.backdrop),playback_available:false,
+    poster:artwork(x.poster),backdrop:artwork(x.backdrop),playback_available:boolean(x.playback_available),playable_id:optional(x.playable_id,text),
   };
 }
 function reference(value:unknown):Reference { const x=object(value);return {slug:slug(x.slug),name:text(x.name)}; }
@@ -91,7 +93,6 @@ export async function seasons(id:string,page=1):Promise<Season[]>{
 export async function episodes(id:string,parent:string,page=1):Promise<Episode[]>{
   return array(await fetchCatalogue('seasons/'+encodeURIComponent(id)+'/episodes?'+new URLSearchParams({title_slug:parent,page:String(page)})),value=>{
     const x=object(value);
-    if (x.playback_available!==false) throw new Error('Unsupported episode playback');
-    return {...season(x),synopsis:optional(x.synopsis,text),duration_ms:optional(x.duration_ms,count),playback_available:false};
+    return {...season(x),synopsis:optional(x.synopsis,text),duration_ms:optional(x.duration_ms,count),playback_available:boolean(x.playback_available),playable_id:optional(x.playable_id,text)};
   });
 }
