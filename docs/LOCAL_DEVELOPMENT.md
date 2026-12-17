@@ -155,11 +155,7 @@ npm.cmd run dev
 ~~~
 
 Verify using the same addresses. Windows execution is pending.
-With Docker Compose, use `docker compose -f infrastructure/compose.yaml
-up --build` and `docker compose -f infrastructure/compose.yaml down`.
-The optional database profile starts an internal development PostgreSQL
-instance. Its volume contains no application schema. Compose needs
-registry access to build images. Local API and web ports must be free.
+For Docker Compose, follow [Phase 1 release startup](#phase-1-release-startup-with-compose).
 
 Run pytest, Ruff and mypy through uv in apps/api. In apps/web run
 npm run lint, npm run build and npm run typecheck. With both servers
@@ -191,11 +187,8 @@ survives `docker compose -f infrastructure/compose.yaml --profile database down`
 PostgreSQL is internal to the Compose network. To use the Compose API
 with it, set STREAMX_COMPOSE_DATABASE_URL to a Psycopg URL with hostname
 postgres, port 5432 and database streamx. Percent-encode characters in
-the credentials when forming the URL. Then run Compose up --build with
-the database profile and apply the migration using Compose exec api
-before testing readiness. In the cloud, the database-only service
-was verified. Prior API image builds encountered container network
-and TLS trust issues. Keep certificate verification enabled.
+the credentials when forming the URL. Then follow the release startup sequence below. Apply migrations before
+starting the web service so the API readiness probe can succeed.
 
 For a verified native API workflow, use a native PostgreSQL service or
 a separate database container whose port is published to loopback only.
@@ -309,3 +302,57 @@ synthetic FFmpeg generation, registration and the second loopback origin.
 Keep port 8175 free when running the automated backend playback tests.
 From `apps/api` set `STREAMX_TEST_DATABASE_URL` to an empty disposable
 PostgreSQL database and run `uv run --locked pytest -q`.
+
+## Phase 1 release startup with Compose
+
+From the repository root on Linux:
+
+~~~sh
+export STREAMX_DEV_DB_PASSWORD="$(openssl rand -hex 24)"
+export STREAMX_COMPOSE_DATABASE_URL="postgresql+psycopg://streamx:$STREAMX_DEV_DB_PASSWORD@postgres:5432/streamx"
+export STREAMX_COOKIE_SECURE=0
+export STREAMX_API_USER="$(id -u):$(id -g)"
+export STREAMX_HOST_MEDIA_ROOT="$(pwd)/apps/api/local-media/private"
+mkdir -p -m 700 "$STREAMX_HOST_MEDIA_ROOT"
+compose() { docker compose -f infrastructure/compose.yaml --profile database "$@"; }
+compose build
+compose up -d --wait postgres
+compose run --rm --no-deps api .venv/bin/alembic upgrade head
+compose run --rm --no-deps api .venv/bin/alembic check
+compose run --rm --no-deps api .venv/bin/python -m app.db.seed
+compose up -d --wait
+curl --fail http://127.0.0.1:8100/api/v1/ready
+~~~
+
+Use a fresh local database for the generated credential. Reuse the original
+credential on subsequent starts with the same volume. Open the web
+application at http://127.0.0.1:3000. The cookie override applies to loopback
+HTTP development. The API readiness probe checks PostgreSQL and the schema
+revision. PostgreSQL persists in a named volume and authorized media persists
+in the host directory, mounted read-only in the API. Use `compose down` to
+stop the stack and retain the database volume.
+
+If your verified network uses a private certificate authority, set
+`STREAMX_BUILD_CA_BUNDLE` to a trusted PEM bundle and add
+`-f infrastructure/compose.build-trust.yaml` after the base file in the
+Compose function. For example the tested Linux cloud bundle was
+`/etc/ssl/certs/ca-certificates.crt`. BuildKit mounts it for dependency
+installation only. The images retain normal TLS verification. Keep
+credentials and private keys out of CA bundles, build contexts and Git.
+
+To use the host media operator commands with the Compose database, add
+`-f infrastructure/compose.registration.yaml` and run `compose up -d --wait
+postgres`. The override publishes the database on loopback port 15436.
+In the host API shell set `STREAMX_DATABASE_URL` using the same database
+credential and host `127.0.0.1:15436`. Set `STREAMX_MEDIA_ROOT` to the
+absolute host media root above. Follow [synthetic registration and playback](MEDIA_DELIVERY.md)
+using the native tools. Enable `STREAMX_DEMO_REMOTE=1` in both the Compose
+API environment and the host operator shell to test the independent loopback
+media origin. Recreate PostgreSQL without the registration override after
+registration to remove the host port. The volume is retained.
+
+Back up the database with the commands above and back up the private media
+directory separately. A PostgreSQL dump contains metadata, accounts and
+viewing history. Restore into a separate database to verify a backup.
+Compose startup and the media workload were tested on Linux. Windows
+execution remains unverified.

@@ -110,7 +110,6 @@ export function ProfilePage(){
      <label>Display name<input key={profile.display_name} name="display_name" defaultValue={profile.display_name} required maxLength={80} autoComplete="name"/></label>
      <button className="button" disabled={pending}>Save display name</button>
     </form>
-    <div className="chips"><button disabled={pending} onClick={()=>void act('logout')}>Sign out</button><button disabled={pending} onClick={()=>void act('logout-all')}>Sign out all devices</button></div>
-    <p>Watchlist and viewing history will be available in a later milestone.</p></>}
+    <div className="chips"><button disabled={pending} onClick={()=>void act('logout')}>Sign out</button><button disabled={pending} onClick={()=>void act('logout-all')}>Sign out all devices</button></div></>}
   </section>;
 }

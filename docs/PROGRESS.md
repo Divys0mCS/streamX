@@ -563,3 +563,22 @@ strict mypy, ESLint, TypeScript and the Next.js production build passed.
 The disposable downgrade and re-upgrade retained prior catalogue, account
 and media source rows. Schema drift checks passed. Full regressions remain
 for the milestone checkpoint.
+
+## P1.8 integration and v0.1.0 release candidate
+
+Based on merged P1.7 PR #13 at `4fff6ce` with passing hosted checks.
+Both locked application images built on Linux using verified build-only CA
+trust. The Compose stack passed readiness, database outage and recovery,
+backup and restore, media mount protection, and persistence across restart.
+Migration `0005` and repeat seeding were verified inside the stack.
+The MP4 test now handles the legitimate Start Over prompt and the profile
+no longer describes the viewing library as a future feature.
+
+The final local API run passed 81 Python tests. The unchanged 54 Phase 0
+tests carry forward from P1.7. Ruff, strict mypy, ESLint, TypeScript and the
+Next.js production build passed. Chromium exercised the Compose stack
+including discovery, playback from all four local and remote MP4 and HLS
+paths, session renewal, watchlist, history and account revocation.
+npm audit and the PyPI advisory check reported no known vulnerabilities.
+The OSV endpoint was unavailable. See the [release notes](RELEASE_NOTES_0.1.0.md)
+and [ADR-025](DECISIONS.md#adr-025--phase-1-local-release-build-and-readiness).

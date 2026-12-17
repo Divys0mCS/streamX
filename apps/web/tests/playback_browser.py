@@ -97,6 +97,10 @@ def run() -> None:
             started = time.monotonic()
             page.get_by_role("button", name="Start playback", exact=True).click()
             video = page.locator("video")
+            start_over = page.get_by_role("button", name="Start Over", exact=True)
+            expect(video.or_(start_over)).to_be_visible()
+            if start_over.is_visible():
+                start_over.click()
             expect(video).to_be_visible()
             page.wait_for_function(
                 "document.querySelector('video')?.readyState>=2", timeout=12000
