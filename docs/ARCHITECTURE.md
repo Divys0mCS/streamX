@@ -96,3 +96,10 @@ and CSRF validation. The native player streams a protected MP4 from
 FastAPI through Next.js, or opens an approved direct remote source without
 application credentials. The database stores registration metadata only.
 See [hybrid media sources](MEDIA_SOURCE_ARCHITECTURE.md).
+
+P2.1 adds a private administrator workspace for TMDB catalogue imports,
+metadata refresh, publication, rights inspection and source registration.
+The API stages bounded uploads in temporary local files, reuses FFprobe and
+decode validation, and publishes a protected MP4 source only after validation.
+Private S3-compatible storage is optional for validated MP4 objects. Protected
+range requests still pass through the login, playback and rights checks.

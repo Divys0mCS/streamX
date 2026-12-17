@@ -162,3 +162,10 @@ registered asset duration. To enable history on older remote demonstration
 registrations, re-run their documented MP4 and HLS registration commands
 with the original authorized specimens. Upgrade with `uv run alembic upgrade
 head` in apps/api. Downgrading to `0004_media_sources` removes P1.7 data.
+
+Migration `0006_content_ingest` adds an import mapping keyed by TMDB media
+kind and provider ID, plus an administrator audit table. Titles, seasons
+and episodes retain stable IDs across refreshes. Region refreshes preserve
+other saved regions. New imports are unpublished, and refreshes preserve
+publication state. Store database backups and private object backups
+separately.

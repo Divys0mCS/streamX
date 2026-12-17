@@ -2,8 +2,11 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..db.models import Title
+from ..ingest.models import ImportedMetadata
 from ..db.session import request_session
 from . import repository, service
 from .schemas import (
@@ -71,3 +74,15 @@ def episodes(
         )
         for row, playable_id in rows
     ]
+
+
+@router.get("/titles/{slug}/provider")
+def provider(slug: Slug, db: Db) -> dict[str, object] | None:
+    item = db.scalar(
+        select(ImportedMetadata)
+        .join(Title, Title.id == ImportedMetadata.title_id)
+        .where(Title.slug == slug, Title.published.is_(True))
+    )
+    if not item:
+        return None
+    return {"kind": item.kind, "id": item.provider_id, "metadata": item.details}

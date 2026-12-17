@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -25,6 +25,7 @@ from ..db.models import (
 from ..db.session import engine_for, transaction
 from .models import MediaSource
 from .providers import DEMO_REF, checked_remote, official_destination
+from .s3 import S3Storage
 from .storage import MAX_SIZE, LocalStorage
 from .validation import inspect_mp4
 
@@ -116,6 +117,8 @@ def register_source(
     reference: str | None = None,
     expires: datetime | None = None,
     territory: str | None = None,
+    object_storage: S3Storage | None = None,
+    written_objects: list[str] | None = None,
 ) -> UUID:
     if kind not in {"local_mp4", "remote_mp4"} or not 0 <= priority <= 100:
         raise ValueError("Unsupported registration profile")
@@ -126,7 +129,9 @@ def register_source(
         raise ValueError("Local media has no external reference")
     if not input_path.is_file() or not 0 < input_path.stat().st_size <= MAX_SIZE:
         raise ValueError("Expected a bounded local MP4 specimen")
-    storage = None if remote else LocalStorage.configured()
+    if object_storage and (remote or written_objects is None):
+        raise ValueError("Object registration requires local MP4 and cleanup tracking")
+    storage = None if remote or object_storage else LocalStorage.configured()
     if storage:
         storage.root.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Validate an immutable snapshot. The remote specimen already belongs to
@@ -151,7 +156,7 @@ def register_source(
             with snapshot.open("rb") as stream:
                 checksum = hashlib.file_digest(stream, "sha256").hexdigest()
             fingerprint = hashlib.sha256(
-                f"{kind}:{reference}:{checksum}".encode()
+                f"{kind}:{reference if not object_storage else 's3-private'}:{checksum}".encode()
             ).hexdigest()
             if (
                 db.scalar(
@@ -180,12 +185,19 @@ def register_source(
                             os.replace(snapshot, storage.path(asset.storage_key))
                 return existing.id
             asset_id = None
-            if storage:
-                key = checksum + ".mp4"
-                destination = storage.path(key)
-                # Atomic same-filesystem publication, with identical content
-                # addressed by the same key across playables.
-                os.replace(snapshot, destination)
+            if storage or object_storage:
+                if object_storage and written_objects is not None:
+                    key = hashlib.sha256(uuid4().bytes).hexdigest() + ".mp4"
+                    written_objects.append(key)
+                    object_storage.put(key, snapshot, checksum)
+                elif storage:
+                    key = checksum + ".mp4"
+                    if written_objects is not None:
+                        key = hashlib.sha256(uuid4().bytes).hexdigest() + ".mp4"
+                        written_objects.append(key)
+                    os.replace(snapshot, storage.path(key))
+                else:
+                    raise ValueError("Storage backend missing")
                 version = (
                     db.scalar(
                         select(func.max(MediaAsset.version)).where(
@@ -236,7 +248,9 @@ def register_source(
                 playable_id=playable_id,
                 asset_id=asset_id,
                 kind=kind,
-                provider="synthetic-loopback" if remote else "local",
+                provider="synthetic-loopback"
+                if remote
+                else ("s3-private" if object_storage else "local"),
                 external_ref=reference,
                 fingerprint=fingerprint,
                 priority=priority,

@@ -22,6 +22,7 @@ from .auth.routes import router_for
 from .auth.security import AuthError
 from .catalogue.routes import router as catalogue_router
 from .db.session import engine_for
+from .ingest.routes import router_for as ingest_router_for
 from .library import router_for as library_router_for
 from .media.routes import router_for as playback_router_for
 
@@ -97,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalogue_router)
     app.include_router(playback_router_for(config.origins))
     app.include_router(library_router_for(config.origins))
+    app.include_router(ingest_router_for(config.origins))
 
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
         return JSONResponse(
@@ -116,7 +118,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         request.state.request_id = uuid4().hex
         account_path = request.url.path.startswith(
-            ("/api/v1/auth/", "/api/v1/users/", "/api/v1/playback/", "/api/v1/library/")
+            (
+                "/api/v1/auth/",
+                "/api/v1/users/",
+                "/api/v1/playback/",
+                "/api/v1/library/",
+                "/api/v1/admin/",
+            )
         )
         size = request.headers.get("content-length", "")
         try:
@@ -212,7 +220,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0005_viewing_library"]:
+                        if revisions == ["0006_content_ingest"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

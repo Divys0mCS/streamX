@@ -18,7 +18,7 @@ One milestone at a time. The first prompt authorizes only P0.1. Each milestone: 
 | P1.6 | Single-rendition HLS player, protected manifest and every segment, captions if available, playback/error UX. |
 | P1.7 | Watchlist, history/resume, admin registration UI and accessibility checks. |
 | P1.8 | Integrated local demo, end-to-end tests and deployment instructions; external deployment only if approved. |
-| P2.1 | Private raw/packaged object storage adapter and authorized upload flow with limits. |
+| P2.1 | TMDB metadata, administrator catalogue and source controls, and bounded private uploads to local or S3-compatible storage. |
 | P2.2 | Durable jobs, claim/ack, idempotency, timeout/retry/dead-letter. |
 | P2.3 | Isolated FFprobe/FFmpeg workers and aligned ABR ladder; output verification. |
 | P2.4 | Publish valid assets atomically, admin status, thumbnails/captions, cleanup; test failures. |

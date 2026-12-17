@@ -182,3 +182,11 @@ Start the web service after the API confirms the expected database revision.
 Persist the database in a Compose volume and mount the host-operated media
 store read-only. Keep database host access opt-in and loopback-only for
 native registration tools.
+
+## ADR-026 · Private metadata and media ingestion
+
+Keep metadata import, publication and playback authorization independent.
+Require explicit industry classification, stable TMDB IDs and provenance
+attestation. Reuse the authenticated media API for S3 ranges instead of
+issuing public URLs. Use local temporary staging, isolate the packaged
+prefix, and log successful changes with their administrative actor.

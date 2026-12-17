@@ -211,3 +211,24 @@ the current write ID returns the same result. A stale revision returns
 duration. Completion requires at least 95 percent of the verified duration
 and stores the final duration as the position. Playback without verified
 progress capability remains available but its progress route returns 404.
+
+## P2.1 administration
+
+Every admin endpoint requires the existing administrator session. Mutations
+also require Origin and CSRF validation. Responses use no-store.
+
+| Route under /api/v1/admin | Purpose |
+|---|---|
+| GET /inventory | Paginated catalogue and explicit industry choices |
+| GET, PATCH /titles/{id} | Private details, source provenance and metadata/publication changes |
+| GET /tmdb | Movie/TV search, trending or popular results with page 1–500 |
+| POST /tmdb | Import or refresh one provider title, one region and up to five seasons per call |
+| PUT /uploads/{playable_id} | Stream a bounded MP4 with rights attestation to private local storage or `backend=s3` |
+| DELETE /sources/{id} | Revoke authorization for the source |
+
+Uploads require a known length, up to 128 MiB, and a JSON
+`X-StreamX-Provenance` header with rights holder, license, origin and
+confirmation. Optional `X-Content-SHA256` verifies a caller-provided digest.
+The response returns the source ID and server-computed digest. The public
+`GET /api/v1/catalogue/titles/{slug}/provider` projection includes only
+published metadata. Provider availability confers no playback authorization.

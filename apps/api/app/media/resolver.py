@@ -14,7 +14,10 @@ from .providers import DEMO_HLS_REF, DEMO_REF, official_destination, remote_enab
 def eligible() -> ColumnElement[bool]:
     local = and_(
         MediaSource.kind.in_(("local_mp4", "local_hls")),
-        MediaSource.provider == "local",
+        or_(
+            MediaSource.provider == "local",
+            and_(MediaSource.kind == "local_mp4", MediaSource.provider == "s3-private"),
+        ),
         MediaAsset.status == "ready",
         MediaAsset.storage_key.op("~")(r"^[a-f0-9]{64}\.mp4$"),
     )

@@ -47,3 +47,12 @@ an ownership key and a fresh conflict marker, with position, duration and
 viewing timestamp cleared. Private endpoints use no-store and the home
 page fetches personal data in the browser. Exit updates are best effort and
 can be dropped if another write is in flight or the session is invalid.
+
+P2.1 administrator requests use existing role, cookie, Origin and CSRF
+controls. TMDB bearer credentials and dedicated S3 credentials are server
+only. The TMDB adapter uses a fixed HTTPS origin without redirects.
+Uploads use bounded temporary staging, checksums, validated media, and
+private object keys. S3 endpoints require HTTPS outside loopback. Use a
+private bucket, least-privilege permissions and TLS verification. Inventory
+responses omit storage keys and credentials. Storage and database updates
+span distinct systems, so crash cleanup should reconcile orphaned objects.
