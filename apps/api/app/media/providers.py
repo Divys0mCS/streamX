@@ -1,10 +1,11 @@
-"""P1.5 permits only the fixed synthetic remote origin and native MP4."""
+"""Playback capabilities and the fixed synthetic remote origin."""
 
 import os
 import re
 
 DEMO_ORIGIN = "http://127.0.0.1:8175"
 DEMO_REF = DEMO_ORIGIN + "/signal-demo.mp4"
+DEMO_HLS_REF = DEMO_ORIGIN + "/signal-hls/index.m3u8"
 CAPABILITIES = (
     "direct_playback",
     "seeking",
@@ -23,18 +24,21 @@ def remote_enabled() -> bool:
     return os.getenv("STREAMX_DEMO_REMOTE") == "1"
 
 
-def checked_remote(provider: str, reference: str | None) -> str:
+def checked_remote(
+    provider: str, reference: str | None, kind: str = "remote_mp4"
+) -> str:
+    expected = DEMO_HLS_REF if kind == "remote_hls" else DEMO_REF
     if (
         not remote_enabled()
         or provider != "synthetic-loopback"
-        or reference != DEMO_REF
+        or reference != expected
     ):
         raise ValueError("Remote media origin is not approved")
-    return DEMO_REF
+    return expected
 
 
 def capabilities(kind: str) -> dict[str, bool]:
-    native = kind in {"local_mp4", "remote_mp4"}
+    native = kind in {"local_mp4", "remote_mp4", "local_hls", "remote_hls"}
     return {
         key: native
         and key in {"direct_playback", "seeking", "speed", "fullscreen", "events"}

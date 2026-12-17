@@ -41,3 +41,12 @@ across that tuple, retain refresh timestamps and artwork attribution, normalize
 genres, and curate industry independently of language or country. TMDB can
 supply metadata and artwork under its terms. Playback sources require a
 separate registration and permission review.
+
+## P1.6 HLS extension
+
+`local_hls` and the synthetic `remote_hls` provider are now active for
+single-rendition VOD. A derivative inherits provenance from an eligible
+MP4 source for the same playable and is rechecked against that parent.
+The local HLS derivative shares its parent's asset ownership. Protected
+requests expose only the verified media playlist and its listed segments.
+See [registration and playback](MEDIA_DELIVERY.md#p16-single-rendition-hls).

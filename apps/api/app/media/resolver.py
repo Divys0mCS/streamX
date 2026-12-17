@@ -2,39 +2,79 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, false, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, false, func, or_, select, true
+from sqlalchemy.orm.util import AliasedClass
 from sqlalchemy.orm import Session, aliased
 
 from ..db.models import Episode, MediaAsset, Playable, Season, Title
 from .models import MediaSource
-from .providers import DEMO_REF, official_destination, remote_enabled
+from .providers import DEMO_HLS_REF, DEMO_REF, official_destination, remote_enabled
 
 
 def eligible() -> ColumnElement[bool]:
     local = and_(
-        MediaSource.kind == "local_mp4",
+        MediaSource.kind.in_(("local_mp4", "local_hls")),
         MediaSource.provider == "local",
         MediaAsset.status == "ready",
         MediaAsset.storage_key.op("~")(r"^[a-f0-9]{64}\.mp4$"),
     )
     remote = and_(
-        MediaSource.kind == "remote_mp4",
         MediaSource.provider == "synthetic-loopback",
-        MediaSource.external_ref == DEMO_REF,
-        MediaSource.external_ref.is_not(None) if remote_enabled() else false(),
-    )
-    return and_(authorized_source(), or_(local, remote))
-
-
-def authorized_source() -> ColumnElement[bool]:
-    return and_(
-        MediaSource.enabled.is_(True),
-        MediaSource.rights == "authorized",
-        MediaSource.verified_at <= func.now(),
-        MediaSource.territory.is_(None),
+        true() if remote_enabled() else false(),
         or_(
-            MediaSource.rights_expires_at.is_(None),
-            MediaSource.rights_expires_at > func.now(),
+            and_(
+                MediaSource.kind == "remote_mp4", MediaSource.external_ref == DEMO_REF
+            ),
+            and_(
+                MediaSource.kind == "remote_hls",
+                MediaSource.external_ref == DEMO_HLS_REF,
+            ),
+        ),
+    )
+    parent = aliased(MediaSource)
+    derived = (
+        select(parent.id)
+        .where(
+            parent.playable_id == MediaSource.playable_id,
+            func.replace(cast(parent.id, String), "-", "")
+            == func.left(MediaSource.fingerprint, 32),
+            authorized_source(parent),
+            or_(
+                and_(
+                    MediaSource.kind == "local_hls",
+                    parent.kind == "local_mp4",
+                    parent.provider == "local",
+                    parent.asset_id == MediaSource.asset_id,
+                ),
+                and_(
+                    MediaSource.kind == "remote_hls",
+                    parent.kind == "remote_mp4",
+                    parent.provider == "synthetic-loopback",
+                    parent.external_ref == DEMO_REF,
+                ),
+            ),
+        )
+        .correlate(MediaSource)
+        .exists()
+    )
+    return and_(
+        authorized_source(),
+        or_(local, remote),
+        or_(MediaSource.kind.in_(("local_mp4", "remote_mp4")), derived),
+    )
+
+
+def authorized_source(
+    source: type[MediaSource] | AliasedClass[MediaSource] = MediaSource,
+) -> ColumnElement[bool]:
+    return and_(
+        source.enabled.is_(True),
+        source.rights == "authorized",
+        source.verified_at <= func.statement_timestamp(),
+        source.territory.is_(None),
+        or_(
+            source.rights_expires_at.is_(None),
+            source.rights_expires_at > func.statement_timestamp(),
         ),
     )
 

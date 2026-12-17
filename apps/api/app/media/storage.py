@@ -87,13 +87,14 @@ class FileStream(StreamingResponse):
         length: int,
         status: int,
         headers: dict[str, str],
+        content_type: str,
     ) -> None:
         self.file = file
         super().__init__(
             self.chunks(first, length),
             status_code=status,
             headers=headers,
-            media_type="video/mp4",
+            media_type=content_type,
         )
 
     def chunks(self, first: int, remaining: int) -> Iterator[bytes]:
@@ -112,7 +113,13 @@ class FileStream(StreamingResponse):
             self.file.close()
 
 
-def deliver(file: BinaryIO, size: int, range_value: str | None, head: bool) -> Response:
+def deliver(
+    file: BinaryIO,
+    size: int,
+    range_value: str | None,
+    head: bool,
+    content_type: str = "video/mp4",
+) -> Response:
     headers = {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-store",
@@ -133,5 +140,5 @@ def deliver(file: BinaryIO, size: int, range_value: str | None, head: bool) -> R
     status = 206 if span else 200
     if head:
         file.close()
-        return Response(status_code=status, headers=headers, media_type="video/mp4")
-    return FileStream(file, first, length, status, headers)
+        return Response(status_code=status, headers=headers, media_type=content_type)
+    return FileStream(file, first, length, status, headers, content_type)

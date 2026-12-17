@@ -9,6 +9,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response
 from starlette.middleware.cors import CORSMiddleware
 
+from .hls import deliver_hls
 from .storage import deliver
 from .validation import inspect_mp4
 
@@ -97,6 +98,18 @@ def origin(folder: Path) -> FastAPI:
         return deliver(
             stream, size, request.headers.get("range"), request.method == "HEAD"
         )
+
+    @app.api_route("/signal-hls/{name}", methods=["GET", "HEAD"])
+    def hls_media(request: Request, name: str) -> Response:
+        if request.headers.get("cookie") or request.headers.get("authorization"):
+            return Response(status_code=400)
+        folder = file.parent / "signal-hls"
+        try:
+            return deliver_hls(
+                folder, name, request.headers.get("range"), request.method == "HEAD"
+            )
+        except (OSError, ValueError):
+            return Response(status_code=404)
 
     return app
 

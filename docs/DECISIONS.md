@@ -148,3 +148,15 @@ reads. Allow remote MP4 through the opted-in independent loopback provider
 for the synthetic demonstration. Store official destinations as separate
 outbound navigation. Reserve HLS and embedded sources until their delivery
 and provider policy can be implemented and verified.
+
+## ADR-023 · P1.6 integrated single-rendition HLS
+
+Package H.264/AAC VOD into MPEG-TS with a fixed closed GOP and an allowlisted
+playlist format. Reuse the existing media source types and asset ownership.
+HLS derivation records the parent source and the package profile in the
+registry fingerprint. Both source and parent must remain authorized.
+Keep local manifests and segments inside the playback-session boundary.
+Renew the same session in place after authentication and CSRF validation
+to keep relative HLS URLs stable. Preserve native MP4 and prefer native
+HLS with HLS.js as the browser fallback. The synthetic remote origin
+remains opt-in and credentialless.

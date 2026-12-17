@@ -527,3 +527,23 @@ authentication flows remain functional. All 129 Python tests passed,
 including 75 API tests against PostgreSQL and 54 Phase 0 tests.
 See [delivery commands and measurements](MEDIA_DELIVERY.md) and
 [ADR-022](DECISIONS.md#adr-022--p15-hybrid-progressive-delivery).
+
+## P1.6 integrated HLS
+
+Based on merged P1.5 PR #11 at `10bff58`. Integrated a single-rendition local
+and remote HLS profile using existing sources, assets and sessions. Added
+request-time authorization for local segments and renewal bounded by login
+and source rights. Preserved MP4 and migrations through `0004_media_sources`.
+See [reproduction commands](MEDIA_DELIVERY.md#p16-single-rendition-hls) and
+[ADR-023](DECISIONS.md#adr-023--p16-integrated-single-rendition-hls).
+
+The targeted PostgreSQL and API run passed 50 tests, including three new HLS
+cases. Chromium verified local and remote HLS, retry after one interrupted
+remote segment request, mobile episode playback, MP4 compatibility, isolation,
+and controlled-clock renewal and expiry. Existing catalogue and authentication
+browser workflows passed. The frontend production build, strict TypeScript,
+ESLint, Ruff and strict mypy passed. Alembic reported no schema drift.
+The recorded loopback run measured about 361 ms to local playback, 221 ms
+to resume after seeking, 1,471 ms to remote playback with the injected
+failure, and 386 ms to mobile episode playback. These are single-run lab
+measurements. Linux was exercised and PowerShell commands were documented.

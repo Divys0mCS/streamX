@@ -26,3 +26,9 @@ secrets.json
 *.dump
 /apps/api/evidence/
 /apps/web/evidence/
+
+# Generated HLS packages
+*.hls/
+signal-hls/
+*.m3u8
+part[0-9][0-9][0-9][0-9].ts
