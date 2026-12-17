@@ -10,7 +10,10 @@ from urllib.error import HTTPError
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
+from uuid import UUID
+
+from app.jobs.service import process
 
 from app.auth.models import User
 from app.auth.security import AuthError
@@ -169,7 +172,9 @@ def test_upload_validation_duplicate_and_revocation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setenv("STREAMX_MEDIA_ROOT", str(tmp_path))
+    media_root = tmp_path / "media"
+    monkeypatch.setenv("STREAMX_MEDIA_ROOT", str(media_root))
+    monkeypatch.setenv("STREAMX_JOB_ROOT", str(tmp_path / "staging"))
     with Session(seeded) as db:
         playable = playable_for(db, "the-last-monsoon")
     path = ADMIN + f"/uploads/{playable}"
@@ -189,8 +194,11 @@ def test_upload_validation_duplicate_and_revocation(
             "x-streamx-provenance": attestation,
         }
         assert c.put(path, content=b"x").status_code == 403
-        assert c.put(path, content=b"not video", headers=auth).status_code == 422
-        assert not list(tmp_path.iterdir())
+        bad = c.put(path, content=b"not video", headers=auth)
+        assert bad.status_code == 202
+        process(sessionmaker(seeded), UUID(bad.json()["id"]))
+        assert c.get(ADMIN + "/jobs/" + bad.json()["id"]).json()["status"] == "dead"
+        assert not list(media_root.glob("*.mp4"))
         sample = (files / "monsoon-demo.mp4").read_bytes()
         assert (
             c.put(
@@ -199,10 +207,19 @@ def test_upload_validation_duplicate_and_revocation(
             == 422
         )
         good = c.put(path, content=sample, headers=auth)
-        assert good.status_code == 200, good.text
+        assert good.status_code == 202, good.text
         assert good.json()["sha256"] == hashlib.sha256(sample).hexdigest()
-        assert c.put(path, content=sample, headers=auth).json() == good.json()
-        assert len(list(tmp_path.iterdir())) == 1
+        process(sessionmaker(seeded), UUID(good.json()["id"]))
+        completed = c.get(ADMIN + "/jobs/" + good.json()["id"]).json()
+        assert completed["status"] == "succeeded"
+        duplicate = c.put(path, content=sample, headers=auth)
+        assert duplicate.status_code == 202
+        process(sessionmaker(seeded), UUID(duplicate.json()["id"]))
+        assert (
+            c.get(ADMIN + "/jobs/" + duplicate.json()["id"]).json()["source_id"]
+            == completed["source_id"]
+        )
+        assert len(list(media_root.glob("*.mp4"))) == 1
         session = c.post(
             "/api/v1/playback/sessions",
             json={"playable_id": str(playable)},
@@ -212,7 +229,9 @@ def test_upload_validation_duplicate_and_revocation(
         media = "/api/v1/playback/sessions/" + session.json()["id"] + "/media"
         assert c.get(media, headers={"Range": "bytes=0-15"}).content == sample[:16]
         assert (
-            c.delete(ADMIN + "/sources/" + good.json()["id"], headers=auth).status_code
+            c.delete(
+                ADMIN + "/sources/" + completed["source_id"], headers=auth
+            ).status_code
             == 200
         )
         assert c.get(media).status_code == 404
@@ -241,13 +260,18 @@ def test_tmdb_rate_limit_is_redacted_and_authenticated(
 
 
 def test_private_s3_round_trip(
-    seeded: Engine, connect: None, files: Path, monkeypatch: pytest.MonkeyPatch
+    seeded: Engine,
+    connect: None,
+    files: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     import os
     from urllib.parse import urlsplit
     from uuid import uuid4
     from app.media.s3 import S3Storage
 
+    monkeypatch.setenv("STREAMX_JOB_ROOT", str(tmp_path / "staging"))
     endpoint = os.getenv("STREAMX_TEST_S3_ENDPOINT")
     if not endpoint:
         pytest.skip("Set STREAMX_TEST_S3_ENDPOINT to an isolated local S3 emulator")
@@ -281,7 +305,12 @@ def test_private_s3_round_trip(
                     ),
                 },
             )
-            assert result.status_code == 200, result.text
+            assert result.status_code == 202, result.text
+            process(sessionmaker(seeded), UUID(result.json()["id"]))
+            assert (
+                c.get(ADMIN + "/jobs/" + result.json()["id"]).json()["status"]
+                == "succeeded"
+            )
             objects = client_s3.call("list_objects_v2", Bucket=client_s3.bucket)[
                 "Contents"
             ]

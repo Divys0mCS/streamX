@@ -72,10 +72,14 @@ def run() -> None:
         operator.get_by_role(
             "checkbox", name="I confirm authorization for playback"
         ).check()
-        operator.get_by_role("button", name="Validate and register").click()
-        expect(operator.get_by_text("MP4 validated and registered.")).to_be_visible(
-            timeout=30000
-        )
+        operator.get_by_role("button", name="Queue validation").click()
+        expect(operator.get_by_text("Upload queued for validation.")).to_be_visible()
+        expect(
+            operator.get_by_role("region", name="Media jobs")
+            .get_by_text("succeeded", exact=False)
+            .first
+        ).to_be_visible(timeout=30000)
+        operator.get_by_role("button", name="Refresh selected sources").click()
         expect(
             operator.get_by_text("local_mp4 · local · ready", exact=False)
         ).to_be_visible()
@@ -88,6 +92,18 @@ def run() -> None:
         expect(operator.get_by_text("Source revoked.")).to_be_visible()
         guest.reload()
         expect(guest.get_by_text("Playback unavailable.", exact=False)).to_be_visible()
+        operator.get_by_label("MP4", exact=True).set_input_files(
+            {"name": "invalid.mp4", "mimeType": "video/mp4", "buffer": b"not an MP4"}
+        )
+        operator.get_by_role("button", name="Queue validation").click()
+        retry = operator.get_by_role("button", name="Retry job")
+        expect(retry).to_be_visible(timeout=20000)
+        retry.click()
+        expect(operator.get_by_text("Job queued for retry.")).to_be_visible()
+        discard = operator.get_by_role("button", name="Discard failed job")
+        expect(discard).to_be_visible(timeout=20000)
+        discard.click()
+        expect(operator.get_by_text("Job cancelled.")).to_be_visible()
         browser.close()
     print(
         "Admin authorization, mocked import, publication, upload and revocation passed."

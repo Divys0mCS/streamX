@@ -223,12 +223,14 @@ also require Origin and CSRF validation. Responses use no-store.
 | GET, PATCH /titles/{id} | Private details, source provenance and metadata/publication changes |
 | GET /tmdb | Movie/TV search, trending or popular results with page 1–500 |
 | POST /tmdb | Import or refresh one provider title, one region and up to five seasons per call |
-| PUT /uploads/{playable_id} | Stream a bounded MP4 with rights attestation to private local storage or `backend=s3` |
+| PUT /uploads/{playable_id} | Stage a bounded MP4 and return a job with HTTP 202 |
+| GET /jobs or /jobs/{id} | List jobs or read status, phase progress, attempts, error, and result source |
+| POST /jobs/{id}/retry or /jobs/{id}/cancel | Retry a dead job or cancel a queued/running job. Cancel also discards a dead job. |
 | DELETE /sources/{id} | Revoke authorization for the source |
 
 Uploads require a known length, up to 128 MiB, and a JSON
 `X-StreamX-Provenance` header with rights holder, license, origin and
 confirmation. Optional `X-Content-SHA256` verifies a caller-provided digest.
-The response returns the source ID and server-computed digest. The public
+The response returns the job ID and server-computed digest. A successful job exposes the registered source ID. The public
 `GET /api/v1/catalogue/titles/{slug}/provider` projection includes only
 published metadata. Provider availability confers no playback authorization.

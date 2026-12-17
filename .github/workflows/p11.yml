@@ -32,6 +32,12 @@ jobs:
             if docker exec streamx-ci-pg pg_isready -h 127.0.0.1 -U streamx -d streamx_test; then break; fi
             sleep 1
           done
+          docker run --rm -d --name streamx-ci-redis -p 127.0.0.1:16379:6379 redis:7.4.8-alpine
+          for attempt in {1..30}; do
+            if docker exec streamx-ci-redis redis-cli ping; then break; fi
+            sleep 1
+          done
+          export STREAMX_TEST_REDIS_URL=redis://127.0.0.1:16379/0
           STREAMX_TEST_DATABASE_URL="postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_test" uv run pytest -q
           docker exec streamx-ci-pg createdb -U streamx streamx_ci_browser
           echo "STREAMX_DATABASE_URL=postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_ci_browser" >> "$GITHUB_ENV"
@@ -58,4 +64,4 @@ jobs:
           apps/api/.venv/bin/python apps/web/tests/catalogue_browser.py
       - name: Stop CI database
         if: always()
-        run: docker stop streamx-ci-pg || true
+        run: docker stop streamx-ci-pg streamx-ci-redis || true

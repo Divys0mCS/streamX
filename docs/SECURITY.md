@@ -56,3 +56,8 @@ private object keys. S3 endpoints require HTTPS outside loopback. Use a
 private bucket, least-privilege permissions and TLS verification. Inventory
 responses omit storage keys and credentials. Storage and database updates
 span distinct systems, so crash cleanup should reconcile orphaned objects.
+
+P2.2 delivers job IDs only through private Redis. Raw files and provenance
+stay in protected staging and PostgreSQL. Job mutations reuse administrator
+authorization and CSRF. Workers verify the staged checksum and require a
+current lease and active administrator before source publication.

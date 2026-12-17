@@ -4,6 +4,7 @@ from alembic import context
 
 from app.auth.models import LoginSession, Role, User  # noqa: F401
 from app.ingest.models import AdminChange, ImportedMetadata  # noqa: F401
+from app.jobs.models import MediaJob  # noqa: F401
 from app.library import ViewingProgress, WatchlistItem  # noqa: F401
 from app.media.models import MediaSource, PlaybackSession  # noqa: F401
 from app.db.models import Base

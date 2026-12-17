@@ -3,15 +3,15 @@
 import asyncio
 import hashlib
 import json
-import logging
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -20,17 +20,18 @@ from ..auth.routes import active, now, resolve, unauthorized
 from ..auth.security import AuthError, Cookies, csrf_for
 from ..db.models import Episode, Industry, MediaAsset, Playable, Season, Title
 from ..db.session import request_session
+from ..jobs.models import MediaJob
+from ..jobs.service import cleanup, finish
+from ..jobs.staging import path_for
 from ..media.models import MediaSource
-from ..media.register import provenance, register_source
-from ..media.s3 import S3Storage
-from ..media.storage import MAX_SIZE, LocalStorage
+from ..media.register import provenance
+from ..media.storage import MAX_SIZE
 from . import tmdb
 from .catalogue import import_title, invalid
 from .models import AdminChange, ImportedMetadata
 
 Db = Annotated[Session, Depends(request_session)]
 Page = Annotated[int, Query(ge=1, le=500)]
-logger = logging.getLogger("uvicorn.error")
 
 
 class ImportTitle(BaseModel):
@@ -271,44 +272,116 @@ def router_for(origins: list[str]) -> APIRouter:
         audit(db, user, "revoke_source", source.id)
         return {"id": source_id}
 
-    def store(
+    def job_view(job: MediaJob) -> dict[str, object]:
+        return {
+            "id": job.id,
+            "playable_id": job.playable_id,
+            "status": job.status,
+            "attempts": job.attempts,
+            "progress": job.progress,
+            "error": job.error,
+            "source_id": job.source_id,
+            "sha256": job.sha256,
+        }
+
+    @router.get("/jobs")
+    def jobs(request: Request, db: Db, page: Page = 1) -> dict[str, object]:
+        admin(request, db)
+        rows = list(
+            db.scalars(
+                select(MediaJob)
+                .order_by(MediaJob.created_at.desc(), MediaJob.id)
+                .offset((page - 1) * 20)
+                .limit(21)
+            )
+        )
+        return {
+            "items": [job_view(job) for job in rows[:20]],
+            "has_next": len(rows) > 20,
+        }
+
+    @router.get("/jobs/{job_id}")
+    def job_detail(job_id: UUID, request: Request, db: Db) -> dict[str, object]:
+        admin(request, db)
+        job = db.get(MediaJob, job_id)
+        if job is None:
+            raise AuthError(404, "NOT_FOUND", "Media job not found.")
+        return job_view(job)
+
+    @router.post("/jobs/{job_id}/{action}")
+    def change_job(
+        job_id: UUID, action: Literal["cancel", "retry"], request: Request, db: Db
+    ) -> dict[str, object]:
+        user = admin(request, db, True)
+        job = db.get(MediaJob, job_id, with_for_update=True)
+        if job is None:
+            raise AuthError(404, "NOT_FOUND", "Media job not found.")
+        if action == "cancel":
+            if job.status == "cancelled":
+                return job_view(job)
+            if job.status not in {"queued", "running", "dead"}:
+                raise AuthError(409, "JOB_STATE", "This job has already completed.")
+            finish(job, "cancelled")
+        else:
+            if job.status != "dead" or not path_for(job.id).is_file():
+                raise AuthError(
+                    409,
+                    "JOB_STATE",
+                    "Only failed jobs with staged media can be retried.",
+                )
+            finish(job, "queued")
+            job.actor_id = user.id
+            job.attempts = job.progress = 0
+            job.available_at = now()
+        result = job_view(job)
+        audit(db, user, action + "_job", job.id)
+        if action == "cancel":
+            cleanup(job_id)
+        return result
+
+    def enqueue(
         request: Request,
         db: Session,
+        identifier: UUID,
         playable: UUID,
         path: Path,
         rights: dict[str, str],
         backend: str,
-    ) -> UUID:
+        size: int,
+        checksum: str,
+    ) -> dict[str, object]:
         user = admin(request, db, True)
         if db.get(Playable, playable) is None:
             raise AuthError(404, "NOT_FOUND", "Playable not found.")
-        object_store = S3Storage() if backend == "s3" else None
-        written: list[str] = []
-        try:
-            source = register_source(
-                db,
-                playable,
-                "local_mp4",
-                path,
-                rights,
-                object_storage=object_store,
-                written_objects=written,
+        # Serialize quota admission across API processes.
+        db.execute(text("SELECT pg_advisory_xact_lock(22002)"))
+        count, reserved = db.execute(
+            select(func.count(), func.coalesce(func.sum(MediaJob.size), 0)).where(
+                MediaJob.status.in_(("queued", "running", "dead"))
             )
-            audit(db, user, "register_source", source)
-            return source
-        except Exception:
-            db.rollback()
-            for key in written:
-                try:
-                    if object_store:
-                        object_store.delete(key)
-                    else:
-                        LocalStorage.configured().path(key).unlink(missing_ok=True)
-                except (OSError, ValueError):
-                    logger.warning("Private object cleanup failed")
-            raise
+        ).one()
+        if count >= 128 or int(reserved) + size > 1024**3:
+            raise AuthError(
+                429, "JOB_QUOTA", "Staging quota reached. Retry or discard failed jobs."
+            )
+        os.replace(path, path_for(identifier))
+        job = MediaJob(
+            id=identifier,
+            actor_id=user.id,
+            playable_id=playable,
+            rights=rights,
+            backend=backend,
+            size=size,
+            sha256=checksum,
+            available_at=now(),
+        )
+        db.add(job)
+        db.flush()
+        result = job_view(job)
+        audit(db, user, "queue_source", identifier)
+        return result
 
-    @router.put("/uploads/{playable_id}")
+    @router.put("/uploads/{playable_id}", status_code=202)
     async def upload(
         playable_id: UUID,
         request: Request,
@@ -342,8 +415,17 @@ def router_for(origins: list[str]) -> APIRouter:
             raise invalid("Provide a valid rights attestation.") from None
         if upload_slots.locked():
             raise AuthError(429, "UPLOAD_BUSY", "Other uploads are running.")
+        identifier = uuid4()
+        try:
+            destination = path_for(identifier)
+        except (OSError, ValueError):
+            raise AuthError(
+                503, "STAGING_UNAVAILABLE", "Private job staging is unavailable."
+            ) from None
         async with upload_slots:
-            with TemporaryDirectory(prefix="streamx-upload-") as folder:
+            with TemporaryDirectory(
+                prefix=".partial-", dir=destination.parent
+            ) as folder:
                 path = Path(folder) / "source.mp4"
                 digest = hashlib.sha256()
                 size = 0
@@ -356,6 +438,8 @@ def router_for(origins: list[str]) -> APIRouter:
                                     raise invalid("Upload length did not match.")
                                 digest.update(chunk)
                                 await run_in_threadpool(stream.write, chunk)
+                            await run_in_threadpool(stream.flush)
+                            await run_in_threadpool(os.fsync, stream.fileno())
                 except TimeoutError:
                     raise AuthError(
                         408, "UPLOAD_TIMEOUT", "Upload timed out."
@@ -366,14 +450,17 @@ def router_for(origins: list[str]) -> APIRouter:
                 expected = request.headers.get("x-content-sha256")
                 if expected is not None and expected != checksum:
                     raise invalid("Upload checksum did not match.")
-                try:
-                    source = await run_in_threadpool(
-                        store, request, db, playable_id, path, rights, backend
-                    )
-                except (ValueError, OSError):
-                    raise invalid(
-                        "Media validation or configured storage failed."
-                    ) from None
-                return {"id": source, "sha256": checksum}
+                return await run_in_threadpool(
+                    enqueue,
+                    request,
+                    db,
+                    identifier,
+                    playable_id,
+                    path,
+                    rights,
+                    backend,
+                    size,
+                    checksum,
+                )
 
     return router

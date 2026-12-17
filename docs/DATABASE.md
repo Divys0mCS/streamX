@@ -169,3 +169,9 @@ and episodes retain stable IDs across refreshes. Region refreshes preserve
 other saved regions. New imports are unpublished, and refreshes preserve
 publication state. Store database backups and private object backups
 separately.
+
+Migration `0007_media_jobs` adds durable media jobs, attempt counts,
+progress, lease ownership, dispatch timestamps and source references.
+Back up the private staging directory alongside PostgreSQL while work is
+queued or failed. Redis can be rebuilt from the job rows. The dead-letter
+stream is an operational notification and PostgreSQL retains the job outcome.

@@ -22,7 +22,7 @@ class StorageError(OSError):
 class S3Storage:
     def __init__(self) -> None:
         self.bucket = os.getenv("STREAMX_S3_BUCKET", "")
-        endpoint = os.getenv("STREAMX_S3_ENDPOINT")
+        endpoint = os.getenv("STREAMX_S3_ENDPOINT") or None
         if not self.bucket:
             raise ValueError("Private object storage is not configured")
         if endpoint:
