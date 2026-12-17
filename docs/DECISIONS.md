@@ -137,3 +137,14 @@ case-insensitive substring search with bound patterns, bounded offset
 pagination and stable ordering. Defer search-specific indexes until
 the data and workload justify them. Next.js reads the catalogue API
 server-side with no persistent caching and an explicit outage state.
+
+## ADR-022 · P1.5 hybrid progressive delivery
+
+Keep catalogue metadata, playable ownership, physical assets and approved
+sources distinct. Require explicit provenance before enabling a source.
+Bind each protected playback session to a login, its owner and one
+playable-owned source. Deliver local MP4 through authenticated bounded range
+reads. Allow remote MP4 through the opted-in independent loopback provider
+for the synthetic demonstration. Store official destinations as separate
+outbound navigation. Reserve HLS and embedded sources until their delivery
+and provider policy can be implemented and verified.

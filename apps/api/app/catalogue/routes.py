@@ -62,4 +62,12 @@ def episodes(
     rows = repository.episodes(db, season_id, title_slug, page)
     if rows is None:
         raise HTTPException(404)
-    return [PublicEpisode.model_validate(row) for row in rows]
+    return [
+        PublicEpisode.model_validate(row).model_copy(
+            update={
+                "playable_id": playable_id,
+                "playback_available": playable_id is not None,
+            }
+        )
+        for row, playable_id in rows
+    ]

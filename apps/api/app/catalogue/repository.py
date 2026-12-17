@@ -14,6 +14,7 @@ from ..db.models import (
     Genre,
     Industry,
     Language,
+    Playable,
     Season,
     Title,
     declared_audio,
@@ -21,6 +22,7 @@ from ..db.models import (
     title_countries,
     title_genres,
 )
+from ..media.resolver import available_playable
 from .schemas import Filters, ReferenceItem
 
 REFERENCES = {
@@ -138,6 +140,7 @@ def projection() -> Select[Any]:
         )
 
     return select(
+        available_playable(Playable.movie_id == Title.id).label("playable_id"),
         Title.id,
         Title.slug,
         Title.name.label("title"),
@@ -216,7 +219,7 @@ def seasons(db: Session, slug: str, page: int) -> list[Season] | None:
 
 def episodes(
     db: Session, season_id: UUID, slug: str | None, page: int
-) -> list[Episode] | None:
+) -> list[tuple[Episode, UUID | None]] | None:
     parent = (
         select(Season.id)
         .join(Title, Title.id == Season.title_id)
@@ -226,12 +229,11 @@ def episodes(
         parent = parent.where(Title.slug == slug)
     if db.scalar(parent) is None:
         return None
-    return list(
-        db.scalars(
-            select(Episode)
-            .where(Episode.season_id.in_(parent))
-            .order_by(Episode.number)
-            .limit(50)
-            .offset((page - 1) * 50)
-        )
+    query = (
+        select(Episode, available_playable(Playable.episode_id == Episode.id))
+        .where(Episode.season_id.in_(parent))
+        .order_by(Episode.number)
+        .limit(50)
+        .offset((page - 1) * 50)
     )
+    return [(row[0], row[1]) for row in db.execute(query)]

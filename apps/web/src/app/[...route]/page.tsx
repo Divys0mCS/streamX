@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {Cards,Hero} from '../cards';
 import {Filters} from '../filters';
+import {Player} from '../player';
 import {episodes,getTitle,list,references,seasons} from '../../lib/catalogue-api';
 import {label,parameters,parse,type RawQuery,type Scope} from '../../lib/discovery';
 
@@ -38,25 +39,26 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
   <section><h2>About this title</h2>
    <p>Original audio {label(t.language,refs)} · Declared audio {t.audio.map(v=>label(v,refs)).join(', ')||'None'} · Declared subtitles {t.subtitles.map(v=>label(v,refs)).join(', ')||'None'}</p>
    <p>{t.countries.map(v=>label(v,refs)).join(', ')} · {t.classification}{mediaMinutes(t.duration_ms)}</p>
-   <p>Playback unavailable. This entry is published for discovery.</p>
+   {t.official_destination?.startsWith('https://')&&<a href={t.official_destination} target="_blank" rel="noopener noreferrer">Official viewing destination (external)</a>}
+   {t.playback_available&&t.playable_id?<Link className="button" href={'/watch/'+t.playable_id}>Play title</Link>:<p>{t.type==='movie'?'Playback unavailable. This entry is published for discovery.':'Choose an episode to check playback.'}</p>}
   </section>
   {t.type!=='movie'&&<section><h2>Seasons and episodes</h2>
    <div className="chips">{parts.map(s=><Link key={s.id} href={pathname+'?'+new URLSearchParams({season:s.id,seasons_page:String(seasonPage)})} aria-current={s.id===chosen?.id?'true':undefined}>{s.name}</Link>)}
    {seasonPage>1&&<Link href={pathname+'?seasons_page='+(seasonPage-1)}>Previous seasons</Link>}
    {parts.length===50&&seasonPage<1000&&<Link href={pathname+'?seasons_page='+(seasonPage+1)}>Next seasons</Link>}</div>
    {chosen?<><h3>{chosen.name}</h3>{entries.length?<ol>{entries.map(e=><li key={e.id} className="empty">
-    <strong>Episode {e.number} · {e.name}</strong><p>{e.synopsis??'No episode synopsis available.'}</p><p>Playback unavailable{mediaMinutes(e.duration_ms)}</p></li>)}</ol>:<p>No episodes on this page.</p>}
+    <strong>Episode {e.number} · {e.name}</strong><p>{e.synopsis??'No episode synopsis available.'}</p><p>{e.playback_available?'Available':'Playback unavailable'}{mediaMinutes(e.duration_ms)}</p>{e.playable_id&&e.playback_available&&<Link className="button" href={'/watch/'+e.playable_id}>Play episode {e.number}</Link>}</li>)}</ol>:<p>No episodes on this page.</p>}
     <div className="chips">{[episodePage>1&&episodePage-1,entries.length===50&&episodePage<1000&&episodePage+1].flatMap(n=>n?[<Link key={n} href={pathname+'?'+new URLSearchParams({season:chosen.id,seasons_page:String(seasonPage),episodes_page:String(n)})}>{n<episodePage?'Previous episodes':'Next episodes'}</Link>]:[])}</div>
     </>:<p>No seasons on this page.</p>}
   </section>}
-  <Link className="button" href={'/watch/'+t.id}>Playback availability</Link>
+
  </div></>;
 }
 
 export default async function Route({params,searchParams}:Props){
  const [path,slug,...rest]=(await params).route;
  if(rest.length) notFound();
- if(path==='watch'&&slug) return <div className="shelves"><h1>Playback</h1><p>Protected playback is planned for P1.5 and P1.6.</p><Link href="/movies">Browse movies</Link></div>;
+ if(path==='watch'&&slug) return /^[a-f0-9-]{36}$/.test(slug)?<Player playable={slug}/>:notFound();
  const raw=await searchParams;
  if(slug) return <Details path={path} slug={slug} raw={raw}/>;
  if(Object.hasOwn(placeholders,path)){

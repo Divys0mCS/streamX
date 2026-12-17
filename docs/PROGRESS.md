@@ -515,3 +515,15 @@ images. Compose config validated. Full application container builds
 and Windows execution remain unverified.
 
 Phase 0 browser regressions and Node synchronization assertions passed.
+
+## P1.5 hybrid MP4 playback · implemented and validated locally
+
+Started from merged P1.4 PR #10 at `8966a61`. Added the media registry,
+provenance, playback sessions, protected MP4 ranges and direct playback
+from the opt-in synthetic loopback origin. Chromium played a Bollywood
+movie, a Hollywood movie and episodes from the Web Series and TV catalogues.
+The recording shows actual browser playback. Existing catalogue and
+authentication flows remain functional. All 129 Python tests passed,
+including 75 API tests against PostgreSQL and 54 Phase 0 tests.
+See [delivery commands and measurements](MEDIA_DELIVERY.md) and
+[ADR-022](DECISIONS.md#adr-022--p15-hybrid-progressive-delivery).

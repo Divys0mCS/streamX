@@ -142,3 +142,12 @@ All title and child queries require a published parent. PostgreSQL
 search uses escaped, bound ILIKE patterns and EXISTS for associations.
 The existing catalogue indexes suffice for this dataset. Reassess
 full-text search or trigram indexes with representative data.
+
+## P1.5 migration
+
+Revision `0004_media_sources` adds source registry and playback session
+tables. Existing catalogue and identity migrations remain unchanged.
+Use the normal `alembic upgrade head` and `alembic check`. Test downgrade
+to `0003_public_catalogue` only on a disposable database. This drops P1.5
+registry and playback-session data while preserving the earlier schema.
+Video files are separate from migrations and backups of database metadata.
