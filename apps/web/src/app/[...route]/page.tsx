@@ -3,8 +3,9 @@ import {notFound} from 'next/navigation';
 import {Cards,Hero} from '../cards';
 import {Filters} from '../filters';
 import {WatchlistButton,WatchlistPage} from '../library-ui';
+import {TmdbCredit} from '../tmdb-credit';
 import {Player} from '../player';
-import {episodes,getTitle,list,references,seasons} from '../../lib/catalogue-api';
+import {episodes,getTitle,list,providerMetadata,references,seasons} from '../../lib/catalogue-api';
 import {label,parameters,parse,type RawQuery,type Scope} from '../../lib/discovery';
 
 const catalogues = {
@@ -33,6 +34,7 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
  if(!t||t.type!==kind) notFound();
  const seasonPage=segmentPage(raw.seasons_page),episodePage=segmentPage(raw.episodes_page);
  const [refs,parts]=await Promise.all([references(),t.type==='movie'?Promise.resolve([]):seasons(t.slug,seasonPage)]);
+ const metadata=slug.startsWith('tmdb-')?await providerMetadata(slug):null;
  const chosen=parts.find(s=>s.id===raw.season)||parts[0];
  const entries=chosen?await episodes(chosen.id,t.slug,episodePage):[];
  const pathname=`/${path}/${slug}`;
@@ -44,6 +46,16 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
    {t.official_destination?.startsWith('https://')&&<a href={t.official_destination} target="_blank" rel="noopener noreferrer">Official viewing destination (external)</a>}
    {t.playback_available&&t.playable_id?<Link className="button" href={'/watch/'+t.playable_id}>Play title</Link>:<p>{t.type==='movie'?'Playback unavailable. This entry is published for discovery.':'Choose an episode to check playback.'}</p>}
   </section>
+  {metadata&&<section><h2>Credits and provider availability</h2>
+    <TmdbCredit/><p><a href={metadata.url}>Metadata on TMDB</a></p>
+    {metadata.cast.length>0&&<p>Cast · {metadata.cast.join(', ')}</p>}
+    {metadata.crew.length>0&&<p>Crew · {metadata.crew.join(', ')}</p>}
+    {metadata.availability.filter(row=>row.categories.length>0).map(row=><div key={row.region}>
+      <h3><a href={row.link}>{row.region} availability</a> · JustWatch</h3>
+      {row.categories.map(([mode,names])=><p key={mode}>{mode==='flatrate'?'subscription':mode} · {names.join(', ')}</p>)}
+    </div>)}
+    <p>Provider listings are informational. Check the provider for current availability.</p>
+  </section>}
   {t.type!=='movie'&&<section><h2>Seasons and episodes</h2>
    <div className="chips">{parts.map(s=><Link key={s.id} href={pathname+'?'+new URLSearchParams({season:s.id,seasons_page:String(seasonPage)})} aria-current={s.id===chosen?.id?'true':undefined}>{s.name}</Link>)}
    {seasonPage>1&&<Link href={pathname+'?seasons_page='+(seasonPage-1)}>Previous seasons</Link>}

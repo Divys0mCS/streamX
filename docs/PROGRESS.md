@@ -582,3 +582,12 @@ paths, session renewal, watchlist, history and account revocation.
 npm audit and the PyPI advisory check reported no known vulnerabilities.
 The OSV endpoint was unavailable. See the [release notes](RELEASE_NOTES_0.1.0.md)
 and [ADR-025](DECISIONS.md#adr-025--phase-1-local-release-build-and-readiness).
+
+## P2.1 ingestion and administration
+
+P1.8 merged at `5848bcb` with hosted CI green. No v0.1.0 tag was present.
+Added TMDB import and refresh, private administration and audit records,
+bounded MP4 uploads, and protected S3-compatible MP4 ranges. Chromium
+verified admin authorization, mocked import, publication, upload and
+revocation. The local Moto S3 emulator verified object integrity and
+authorized delivery. Live TMDB and external S3 verification remain open.

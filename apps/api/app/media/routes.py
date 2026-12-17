@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal, cast
 from uuid import UUID
 
+
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, or_, select
@@ -19,6 +20,7 @@ from .hls import MANIFEST, deliver_hls, playlist
 from .models import MediaSource, PlaybackSession
 from .providers import capabilities, checked_remote
 from .resolver import find
+from .s3 import S3Storage
 from .storage import LocalStorage, deliver
 
 Db = Annotated[Session, Depends(request_session)]
@@ -71,11 +73,14 @@ def usable(source: MediaSource, key: str | None) -> bool:
         if source.kind.startswith("local_"):
             if not key:
                 return False
-            storage = LocalStorage.configured()
-            if source.kind == "local_hls":
-                playlist(storage.path(key).with_suffix(".hls"))
+            if source.provider == "s3-private":
+                S3Storage().size(key)
             else:
-                storage.size(key)
+                storage = LocalStorage.configured()
+                if source.kind == "local_hls":
+                    playlist(storage.path(key).with_suffix(".hls"))
+                else:
+                    storage.size(key)
         else:
             checked_remote(source.provider, source.external_ref, source.kind)
     except (OSError, ValueError):
@@ -254,9 +259,12 @@ def router_for(origins: list[str]) -> APIRouter:
         key = options[0][1]
         ranges = request.headers.getlist("range")
         header = ranges[0] if len(ranges) == 1 else ("," if ranges else None)
+        provider = options[0][0].provider
         # Release the connection before streaming. New requests reauthorize.
         db.rollback()
         try:
+            if provider == "s3-private":
+                return S3Storage().deliver(key, header, request.method == "HEAD")
             file, size = LocalStorage.configured().open(key)
         except (OSError, ValueError):
             raise missing() from None

@@ -356,3 +356,34 @@ directory separately. A PostgreSQL dump contains metadata, accounts and
 viewing history. Restore into a separate database to verify a backup.
 Compose startup and the media workload were tested on Linux. Windows
 execution remains unverified.
+
+## P2.1 administration
+
+Run `uv sync --locked` and `uv run alembic upgrade head` in `apps/api`.
+Use an existing administrator account and open `/admin`. Set
+`STREAMX_TMDB_TOKEN` only in the API environment. Before enabling live
+TMDB data, review the official [attribution guidance](https://developer.themoviedb.org/docs/faq),
+place an approved unaltered logo at `apps/web/public/art/tmdb-approved.svg`,
+and build the web app with `NEXT_PUBLIC_STREAMX_TMDB_LOGO=1`. Verify the
+approved logo renders before setting `STREAMX_TMDB_ATTRIBUTION_READY=1`
+in the API environment. Live calls require that operator confirmation.
+The UI credits JustWatch and links to TMDB watch pages. See the
+[watch-provider attribution requirements](https://developer.themoviedb.org/reference/movie-watch-providers).
+The official v3 [movie](https://developer.themoviedb.org/reference/movie-details),
+[TV](https://developer.themoviedb.org/reference/tv-series-details) and
+[season](https://developer.themoviedb.org/reference/tv-season-details)
+contracts cover the endpoints used by the adapter.
+
+For local uploads set the existing `STREAMX_MEDIA_ROOT`. For S3 select
+Private S3 with a pre-created private bucket and set API-only
+`STREAMX_S3_BUCKET`, `STREAMX_S3_ENDPOINT`, `STREAMX_S3_ACCESS_KEY`,
+`STREAMX_S3_SECRET_KEY` and optionally `STREAMX_S3_REGION`. The optional
+endpoint must use HTTPS or loopback HTTP in a lab. Store keys in an
+ignored local environment file or inject them privately. Restart the
+API after configuring the environment. Native Linux startup was used here.
+
+Run `uv run pytest -q tests/test_ingest.py` with a disposable PostgreSQL
+URL. Set `STREAMX_TEST_S3_ENDPOINT` to a loopback emulator to include the
+S3 round trip. Browser evidence uses mocked provider data and a disposable
+catalogue. Live TMDB credentials and official documentation access were unavailable.
+Real S3 verification is pending. The automated round trip uses Moto.

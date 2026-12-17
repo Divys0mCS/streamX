@@ -44,7 +44,7 @@ function slug(value:unknown):string {
 }
 function artwork(value:unknown):string {
   const path=text(value);
-  return /^\/art\/[a-z0-9-]+\.(jpg|png|webp)$/.test(path) ? path : '/art/catalogue-placeholder.svg';
+  return /^\/art\/[a-z0-9-]+\.(jpg|png|webp)$/.test(path) || /^https:\/\/image\.tmdb\.org\/t\/p\/w(?:500|1280)\/[a-zA-Z0-9_-]{1,100}\.(jpg|png|webp)$/.test(path) ? path : '/art/catalogue-placeholder.svg';
 }
 function title(value:unknown):Title {
   const x=object(value);
@@ -95,4 +95,20 @@ export async function episodes(id:string,parent:string,page=1):Promise<Episode[]
     const x=object(value);
     return {...season(x),synopsis:optional(x.synopsis,text),duration_ms:optional(x.duration_ms,count),playback_available:boolean(x.playback_available),playable_id:optional(x.playable_id,text)};
   });
+}
+
+export async function providerMetadata(id:string){
+  const result=await fetchCatalogue('titles/'+encodeURIComponent(id)+'/provider');
+  if(result===null)return null;
+  const x=object(result), data=object(x.metadata);
+  const kind=x.kind==='movie'?'movie':'tv';
+  return {
+    url:'https://www.themoviedb.org/'+kind+'/'+count(x.id),
+    cast:array(data.cast,row=>text(object(row).name)),
+    crew:array(data.crew,row=>text(object(row).name)+' · '+text(object(row).job)),
+    availability:Object.entries(object(data.availability)).map(([region, detail])=>({
+      region, link:'https://www.themoviedb.org/'+kind+'/'+count(x.id)+'/watch?locale='+encodeURIComponent(region), categories:Object.entries(object(detail)).map(([mode,providers])=>[mode,array(providers,text)] as const)
+        .filter(([,providers])=>providers.length>0),
+    })),
+  };
 }

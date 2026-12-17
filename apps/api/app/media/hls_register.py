@@ -26,7 +26,12 @@ def register_hls(
     if not parents or not 0 <= priority <= 100:
         raise ValueError("Expected an eligible registered MP4")
     parent, key = parents[0]
-    if parent.kind == "local_mp4" and key and origin_folder is None:
+    if (
+        parent.kind == "local_mp4"
+        and parent.provider == "local"
+        and key
+        and origin_folder is None
+    ):
         storage = LocalStorage.configured()
         storage.size(key)
         specimen = storage.path(key)
@@ -41,7 +46,11 @@ def register_hls(
     meta = inspect_mp4(specimen)
     with specimen.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-    if kind == "local_hls" and key != checksum + ".mp4":
+    if (
+        kind == "local_hls"
+        and parent.fingerprint
+        != hashlib.sha256(f"local_mp4:None:{checksum}".encode()).hexdigest()
+    ):
         raise ValueError("Specimen does not match the registered object")
     if (
         kind == "remote_hls"
