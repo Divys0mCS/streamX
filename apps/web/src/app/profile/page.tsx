@@ -1,2 +1,3 @@
 import { ProfilePage } from '../account-ui';
-export default function Page(){return <ProfilePage/>;}
+import { HistoryList } from '../library-ui';
+export default function Page(){return <><ProfilePage/><div className="shelves"><HistoryList manage/></div></>;}

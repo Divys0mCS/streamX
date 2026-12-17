@@ -12,7 +12,8 @@ async function proxy(request:NextRequest,context:Context):Promise<Response> {
   const renew=method==='POST'&&parts.length===2&&id.test(parts[0])&&parts[1]==='renew';
   const hls=parts.length===3&&id.test(parts[0])&&parts[1]==='hls'
     && /^(index\.m3u8|part[0-9]{4}\.ts)$/.test(parts[2])&&['GET','HEAD'].includes(method);
-  if(!create&&!session&&!media&&!renew&&!hls) return new Response(null,{status:404});
+  const progress=parts.length===2&&id.test(parts[0])&&parts[1]==='progress'&&['GET','PUT'].includes(method);
+  if(!create&&!session&&!media&&!renew&&!hls&&!progress) return new Response(null,{status:404});
   const headers=new Headers();
   for(const field of ['cookie','origin','x-csrf-token','content-type','range']){
     const value=request.headers.get(field);
@@ -22,7 +23,7 @@ async function proxy(request:NextRequest,context:Context):Promise<Response> {
   const timer=setTimeout(()=>stop.abort(),8000);
   try {
     let body:string|undefined;
-    if(create){
+    if(create||method==='PUT'){
       const length=request.headers.get('content-length');
       if(!length||!/^\d{1,4}$/.test(length)||Number(length)>4096) return new Response(null,{status:413});
       body=await request.text();
@@ -45,3 +46,4 @@ export const GET=proxy;
 export const HEAD=proxy;
 export const POST=proxy;
 export const DELETE=proxy;
+export const PUT=proxy;

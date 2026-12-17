@@ -36,6 +36,10 @@ class MediaSource(Identified, Timestamped, Base):
         CheckConstraint(
             "rights IN ('unverified','authorized','revoked')", name="rights"
         ),
+        CheckConstraint(
+            "verified_duration_ms IS NULL OR verified_duration_ms > 0",
+            name="verified_duration",
+        ),
         CheckConstraint("priority >= 0", name="priority"),
         CheckConstraint(
             "rights <> 'authorized' OR (verified_at IS NOT NULL AND rights_holder <> '' AND license_type <> '' AND origin <> '')",
@@ -60,6 +64,7 @@ class MediaSource(Identified, Timestamped, Base):
     provider: Mapped[str] = mapped_column(String(48))
     external_ref: Mapped[str | None] = mapped_column(String(1024))
     fingerprint: Mapped[str] = mapped_column(String(64))
+    verified_duration_ms: Mapped[int | None]
     priority: Mapped[int]
     enabled: Mapped[bool] = mapped_column(server_default=false())
     rights: Mapped[str] = mapped_column(String(16))

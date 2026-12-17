@@ -187,3 +187,27 @@ playback session, published title and eligible source. Wrong owners, expired
 sessions and out-of-package objects return 404, with 401 for missing or
 invalid login. Renewal has no request body and uses the existing Origin
 and CSRF checks. MP4 descriptors and routes retain their previous shape.
+
+## P1.7 watchlist and viewing history
+
+All routes below require the existing login cookie. Mutations require
+the existing Origin and CSRF checks. Private responses use no-store.
+
+| Method and path | Contract |
+|---|---|
+| GET /api/v1/library/watchlist | Private saved title list |
+| GET /api/v1/library/watchlist/{title_id} | Returns `saved` |
+| PUT or DELETE /api/v1/library/watchlist/{title_id} | Save a published title or remove it, idempotent 204 |
+| GET /api/v1/library/history | Recent active entries, with optional `mode=continue` for playable unfinished entries |
+| DELETE /api/v1/library/history/{playable_id} | Clears one private history entry, idempotent 204 |
+| GET /api/v1/playback/sessions/{id}/progress | Position, completion, revision, verified duration, and next eligible episode |
+| PUT /api/v1/playback/sessions/{id}/progress | Requires `revision`, `write_id`, `position_ms` and optional `completed` |
+
+List routes take `page` (1–100) and `size` (1–50) and return `items` and
+`has_next`. Progress starts at revision null for an unseen playable. A
+new successful write returns its UUID write ID as the revision. Replaying
+the current write ID returns the same result. A stale revision returns
+409. The position must be an integer in milliseconds within verified media
+duration. Completion requires at least 95 percent of the verified duration
+and stores the final duration as the position. Playback without verified
+progress capability remains available but its progress route returns 404.

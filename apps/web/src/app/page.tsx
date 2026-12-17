@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {HistoryList} from './library-ui';
 import {Cards,Hero} from './cards';
 import {list,references} from '../lib/catalogue-api';
 
@@ -21,6 +22,6 @@ export default async function Home(){
  {[{name:'Trending now',href:'/movies',items:trending},...shelves].map(({name,href,items})=><section key={name}><div className="section-title"><h2>{name}</h2><Link href={href}>Explore ↗</Link></div>
  {items.length?<Cards titles={items} refs={refs}/>:<p>No published titles.</p>}</section>)}
  <section><h2>Discover by genre</h2><div className="chips">{refs.genres.map(g=><Link key={g.slug} href={'/search?genres='+g.slug}>{g.name}</Link>)}</div></section>
- <div className="foundations"><section><h2>Continue watching</h2><p>Viewing history will be available once playback progress is supported.</p></section><section><h2>Watchlist</h2><p>Saving titles is planned for P1.7.</p></section></div>
+ <div className="foundations"><HistoryList mode="continue"/><HistoryList/></div>
  </div></>;
 }

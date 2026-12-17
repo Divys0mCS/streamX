@@ -93,7 +93,7 @@ def test_migrations_and_connection(engine: Engine) -> None:
     with engine.connect() as connection:
         assert (
             connection.scalar(text("SELECT version_num FROM alembic_version"))
-            == "0004_media_sources"
+            == "0005_viewing_library"
         )
         assert connection.scalar(text("SELECT current_database()")).endswith("_test")
 

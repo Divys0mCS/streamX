@@ -7,7 +7,7 @@ export class AccountError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-async function request<T>(operation: string, options?: RequestInit):Promise<T> {
+export async function request<T>(operation: string, options?: RequestInit):Promise<T> {
   const response = await fetch('/account-api/'+operation,{cache:'no-store',credentials:'same-origin',...options});
   const data = response.status === 204 ? undefined : await response.json().catch(()=>undefined);
   if (!response.ok) {

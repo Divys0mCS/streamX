@@ -56,13 +56,15 @@ def register_hls(
     )
     fingerprint = parent.id.hex + PROFILE
     existing = db.scalar(
-        select(MediaSource.id).where(
+        select(MediaSource).where(
             MediaSource.playable_id == parent.playable_id,
             MediaSource.fingerprint == fingerprint,
         )
     )
     if existing:
-        return existing
+        if reference:
+            existing.verified_duration_ms = meta["duration_ms"]
+        return existing.id
     source = MediaSource(
         playable_id=parent.playable_id,
         asset_id=parent.asset_id,
@@ -71,6 +73,7 @@ def register_hls(
         external_ref=reference,
         fingerprint=fingerprint,
         priority=priority,
+        verified_duration_ms=meta["duration_ms"] if reference else None,
         enabled=True,
         rights=parent.rights,
         rights_holder=parent.rights_holder,
