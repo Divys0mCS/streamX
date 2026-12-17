@@ -10,6 +10,7 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from app.auth.models import LoginSession
+from app.auth.routes import now
 from app.db.models import Title
 from app.media import routes
 from app.media.hls import playlist
@@ -17,14 +18,13 @@ from app.media.hls_register import register_hls
 from app.media.models import MediaSource, PlaybackSession
 from app.media.providers import DEMO_HLS_REF, DEMO_REF
 from app.media.register import playable_for, provenance, register_source
+from test_database import engine, seeded
 from test_identity import address, client, headers, login, register
 from test_playback import (
     BASE,
     authorize,
-    engine,
     files,
     independent_origin,
-    seeded,
     setup,
 )  # noqa: F401
 
@@ -34,7 +34,7 @@ def test_hls_delivery_and_renewal(
 ) -> None:
     owner, parent, mp4 = setup
     folder = mp4.with_suffix(".hls")
-    started = routes.now()
+    started = now()
     with Session(seeded) as db:
         source_id = register_hls(db, parent)
         assert register_hls(db, parent) == source_id
@@ -151,7 +151,7 @@ def test_hls_episode_visibility_and_package_integrity(
         assert viewer.get(url + "/hls/index.m3u8").status_code == 404
         assert viewer.get(url + "/hls/part0000.ts").status_code == 404
         manifest.write_text(valid)
-        stamp = routes.now()
+        stamp = now()
         monkeypatch.setattr(routes, "now", lambda: stamp + timedelta(minutes=21))
         assert viewer.get(url + "/hls/part0000.ts").status_code == 404
         assert viewer.post(url + "/renew", headers=headers(viewer)).status_code == 404
