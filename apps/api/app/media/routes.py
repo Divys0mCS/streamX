@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from ..auth.models import LoginSession, User
 from ..auth.routes import IDLE, active, now, resolve, unauthorized
 from ..auth.security import AuthError, Cookies, csrf_for
+from ..db.models import MediaAsset
 from ..db.session import request_session
+from ..library import Progress, SaveProgress, progress
 from .hls import MANIFEST, deliver_hls, playlist
 from .models import MediaSource, PlaybackSession
 from .providers import capabilities, checked_remote
@@ -186,6 +188,34 @@ def router_for(origins: list[str]) -> APIRouter:
         if not options or not usable(*options[0]):
             raise missing()
         return descriptor(row, options[0][0])
+
+    def progress_source(
+        request: Request, db: Session, id: UUID, write: bool
+    ) -> tuple[PlaybackSession, UUID, int]:
+        row, _ = owned(request, db, id, write)
+        options = find(db, source=row.source_id)
+        if not options or not usable(*options[0]):
+            raise missing()
+        source = options[0][0]
+        asset = db.get(MediaAsset, source.asset_id) if source.asset_id else None
+        duration = asset.duration_ms if asset else source.verified_duration_ms
+        if not capabilities(source.kind)["events"] or not duration:
+            raise missing()
+        return row, source.playable_id, duration
+
+    @router.get("/sessions/{id}/progress")
+    def read_progress(id: UUID, request: Request, db: Db) -> Progress:
+        row, playable, duration = progress_source(request, db, id, False)
+        return progress(db, row.user_id, playable, duration)
+
+    @router.put("/sessions/{id}/progress")
+    def write_progress(
+        id: UUID, body: SaveProgress, request: Request, db: Db
+    ) -> Progress:
+        row, playable, duration = progress_source(request, db, id, True)
+        result = progress(db, row.user_id, playable, duration, body)
+        db.commit()
+        return result
 
     @router.post("/sessions/{id}/renew")
     def renew(id: UUID, request: Request, db: Db) -> Playback:

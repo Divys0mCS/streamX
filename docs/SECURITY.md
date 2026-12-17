@@ -35,3 +35,15 @@ rejects application credentials. Arbitrary remote fetches and embeds are
 outside the delivery API. Production deployments must suppress or redact
 playback URLs in access logs. A protected range already in flight, buffered
 bytes and a directly reachable provider URL cannot be recalled.
+
+## P1.7 private library boundary
+
+Derive library ownership from the authenticated login and the playable for
+progress from the authorized playback session. Require CSRF for mutations.
+Only sources with a verified duration and supported playback events can
+submit progress. Validate positions server-side and serialize concurrent
+writes against the user's current revision. Deleted entries retain only
+an ownership key and a fresh conflict marker, with position, duration and
+viewing timestamp cleared. Private endpoints use no-store and the home
+page fetches personal data in the browser. Exit updates are best effort and
+can be dropped if another write is in flight or the session is invalid.

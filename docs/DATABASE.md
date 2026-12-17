@@ -151,3 +151,14 @@ Use the normal `alembic upgrade head` and `alembic check`. Test downgrade
 to `0003_public_catalogue` only on a disposable database. This drops P1.5
 registry and playback-session data while preserving the earlier schema.
 Video files are separate from migrations and backups of database metadata.
+
+## P1.7 private library migration
+
+Revision `0005_viewing_library` adds `watchlist_items` and
+`viewing_progress` with composite ownership keys, foreign keys and bounded
+progress constraints. It adds optional verified duration to remote source
+metadata. Earlier revisions remain unchanged. Local sources reuse their
+registered asset duration. To enable history on older remote demonstration
+registrations, re-run their documented MP4 and HLS registration commands
+with the original authorized specimens. Upgrade with `uv run alembic upgrade
+head` in apps/api. Downgrading to `0004_media_sources` removes P1.7 data.

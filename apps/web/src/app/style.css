@@ -52,3 +52,8 @@ footer{display:flex;flex-wrap:wrap;gap:1.1rem;padding:1.5rem 5vw;border-top:1px 
 .account-panel button:disabled{cursor:wait;opacity:.65}
 .playback video{display:block;width:min(100%,960px);aspect-ratio:16/9;background:#090709;border-radius:12px}
 .playback .button{justify-self:start}
+
+.library-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; list-style: none; padding: 0; }
+.library-list li { background: #221a20; padding: 1rem; border-radius: .65rem; min-width: 0; }
+.library-list progress { display: block; width: 100%; margin-block: .7rem; accent-color: #e84966; }
+.library-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-block: .7rem; }

@@ -547,3 +547,19 @@ The recorded loopback run measured about 361 ms to local playback, 221 ms
 to resume after seeking, 1,471 ms to remote playback with the injected
 failure, and 386 ms to mobile episode playback. These are single-run lab
 measurements. Linux was exercised and PowerShell commands were documented.
+
+## P1.7 private viewing library
+
+Based on merged P1.6 and its CI typing fix at `5f8a06f`. Added the
+authenticated watchlist, viewing history with revision checks, resume,
+start over, completion and next-episode navigation. Used authorized
+synthetic fixtures in PostgreSQL and Chromium. See [ADR-024](DECISIONS.md#adr-024--p17-private-viewing-library).
+
+Targeted PostgreSQL run passed 34 tests across viewing-library, MP4,
+HLS and database suites. Chromium passed the library workflow, the
+integrated HLS workflow including remote recovery and MP4 compatibility,
+and the authentication workflow. CI-equivalent Ruff lint and format,
+strict mypy, ESLint, TypeScript and the Next.js production build passed.
+The disposable downgrade and re-upgrade retained prior catalogue, account
+and media source rows. Schema drift checks passed. Full regressions remain
+for the milestone checkpoint.

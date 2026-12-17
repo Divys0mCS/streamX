@@ -160,3 +160,14 @@ Renew the same session in place after authentication and CSRF validation
 to keep relative HLS URLs stable. Preserve native MP4 and prefer native
 HLS with HLS.js as the browser fallback. The synthetic remote origin
 remains opt-in and credentialless.
+
+## ADR-024 · P1.7 private viewing library
+
+Save watchlist entries by user and title and viewing progress by user and
+playable. Progress writes require a current playback session and verified
+duration. A client compares its last observed revision and supplies a
+distinct write ID. Writes and deletes serialize on the owning user row.
+Deleting a history entry replaces its revision and clears its viewing
+values. The hidden marker prevents a delayed update from restoring history.
+The native media element supplies playback events for MP4 and HLS. A stale
+player must be reopened before it can write again.

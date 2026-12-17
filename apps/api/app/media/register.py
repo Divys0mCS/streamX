@@ -169,6 +169,8 @@ def register_source(
                 )
             )
             if existing:
+                if remote:
+                    existing.verified_duration_ms = metadata["duration_ms"]
                 if storage and existing.asset_id:
                     asset = db.get(MediaAsset, existing.asset_id)
                     if asset and asset.storage_key:
@@ -238,6 +240,7 @@ def register_source(
                 external_ref=reference,
                 fingerprint=fingerprint,
                 priority=priority,
+                verified_duration_ms=metadata["duration_ms"] if remote else None,
                 enabled=True,
                 rights="authorized",
                 verified_at=datetime.now(timezone.utc),

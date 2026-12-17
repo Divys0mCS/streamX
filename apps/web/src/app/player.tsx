@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {currentUser} from '../lib/account';
 
 type Source = 'local_mp4'|'remote_mp4'|'local_hls'|'remote_hls';
-type Playback = {id:string;source_type:Source;expires_at:string;reference:string;attribution:string;speed:boolean};
+type Playback = {id:string;source_type:Source;expires_at:string;reference:string;attribution:string;speed:boolean;events:boolean};
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels:Record<Source,string>={
   local_mp4:'Protected local MP4',remote_mp4:'Authorized remote MP4',
@@ -23,8 +23,30 @@ function descriptor(value:unknown):Playback {
     ?'/playback-api/'+x.id+(hls?'/hls/index.m3u8':'/media')
     :'http://127.0.0.1:8175/'+(hls?'signal-hls/index.m3u8':'signal-demo.mp4');
   if(x.reference!==expected||x.player!==(hls?'hls':'native_mp4')) throw new Error('Unsupported playback source');
-  const capabilities=x.capabilities as {speed?:unknown}|undefined;
-  return {id:x.id,source_type:kind,expires_at:x.expires_at,reference:x.reference,attribution:x.attribution,speed:capabilities?.speed===true};
+  const capabilities=x.capabilities as {speed?:unknown;events?:unknown}|undefined;
+  return {id:x.id,source_type:kind,expires_at:x.expires_at,reference:x.reference,attribution:x.attribution,speed:capabilities?.speed===true,events:capabilities?.events===true};
+}
+
+type SavedProgress={revision:string|null;position_ms:number;duration_ms:number;completed:boolean;next_playable_id:string|null};
+type Sample={position_ms:number;completed:boolean};
+type Tracker={
+  path:string;token:string;saved:SavedProgress;
+  busy:Promise<void>|null;queued:Sample|null;blocked:boolean;started:boolean;
+};
+
+function savedProgress(value:unknown):SavedProgress {
+  const x=value as SavedProgress;
+  if(!x||!Number.isSafeInteger(x.position_ms)||!Number.isSafeInteger(x.duration_ms)||
+    x.duration_ms<=0||x.position_ms<0||x.position_ms>x.duration_ms||typeof x.completed!=='boolean'||
+    (x.revision!==null&&(typeof x.revision!=='string'||!uuid.test(x.revision)))||
+    (x.next_playable_id!==null&&(typeof x.next_playable_id!=='string'||!uuid.test(x.next_playable_id))))throw new Error('Invalid viewing progress');
+  return x;
+}
+
+function sendProgress(tracker:Tracker,sample:Sample,keepalive=false){
+  return fetch(tracker.path,{method:'PUT',keepalive,cache:'no-store',
+    headers:{'Content-Type':'application/json','X-CSRF-Token':tracker.token},
+    body:JSON.stringify({...sample,revision:tracker.saved.revision,write_id:crypto.randomUUID()})});
 }
 
 export function Player({playable}:{playable:string}) {
@@ -33,6 +55,76 @@ export function Player({playable}:{playable:string}) {
   const [pending,setPending]=useState(false);
   const [signIn,setSignIn]=useState(false);
   const video=useRef<HTMLVideoElement>(null);
+  const tracker=useRef<Tracker|null>(null);
+  const requestedPosition=useRef(0);
+  const [offer,setOffer]=useState<{session:Playback;position:number}|null>(null);
+  const [progressMessage,setProgressMessage]=useState('');
+  const [next,setNext]=useState<string|null>(null);
+  const [finished,setFinished]=useState(false);
+
+  function capture(ended=false):Sample|null{
+    const state=tracker.current;
+    const element=video.current;
+    if(!state||state.blocked||!state.started||!element||!Number.isFinite(element.currentTime))return null;
+    const position_ms=Math.min(state.saved.duration_ms,Math.max(0,Math.round(element.currentTime*1000)));
+    const completed=(ended||element.ended)&&position_ms>=state.saved.duration_ms*0.95;
+    return {position_ms,completed};
+  }
+  async function save(ended=false){
+    const state=tracker.current;
+    const sample=capture(ended);
+    if(!state||!sample)return;
+    state.queued=sample;
+    if(state.busy)return state.busy;
+    state.busy=(async()=>{
+      while(state.queued&&!state.blocked){
+        const update=state.queued;
+        state.queued=null;
+        if(update.position_ms===state.saved.position_ms&&update.completed===state.saved.completed)continue;
+        try{
+          const response=await sendProgress(state,update);
+          if(response.status===409){
+            state.blocked=true;
+            if(tracker.current===state)setProgressMessage('History changed on another device. Reopen playback to save again.');
+            break;
+          }
+          if(!response.ok)throw new Error('Progress unavailable');
+          state.saved=savedProgress(await response.json());
+          if(tracker.current===state)setProgressMessage('');
+        }catch{
+          if(tracker.current===state)setProgressMessage('Progress could not be saved. Playback can continue.');
+        }
+      }
+    })();
+    try{await state.busy;}finally{state.busy=null;}
+  }
+
+  function open(value:Playback,position:number){
+    requestedPosition.current=position;
+    setOffer(null);
+    setStatus('Loading media…');
+    setSession(value);
+  }
+
+  // Keep event samples tied to the current video and serialize them within a tab.
+  useEffect(()=>{
+    if(!session)return;
+    const timer=window.setInterval(()=>{if(video.current&&!video.current.paused)void save();},15000);
+    const exit=()=>{
+      const state=tracker.current;
+      const sample=capture();
+      if(state&&sample&&!state.busy&&(sample.position_ms!==state.saved.position_ms||sample.completed!==state.saved.completed))
+        void sendProgress(state,sample,true).catch(()=>{});
+    };
+    window.addEventListener('pagehide',exit);
+    return ()=>{
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide',exit);
+    };
+    // Playback event handlers read only the current media/tracker refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[session]);
+
   useEffect(()=>{
     if(!session)return;
     const current=session;
@@ -132,7 +224,8 @@ export function Player({playable}:{playable:string}) {
   },[session]);
 
   async function start(){
-    setPending(true);setStatus('');setSignIn(false);
+    setPending(true);setStatus('');setSignIn(false);setFinished(false);setNext(null);setProgressMessage('');
+    tracker.current=null;
     try{
       if(!await currentUser()){setSignIn(true);return;}
       const csrf=await fetch('/account-api/csrf',{cache:'no-store'});
@@ -141,14 +234,31 @@ export function Player({playable}:{playable:string}) {
       const response=await fetch('/playback-api',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({playable_id:playable})});
       if(response.status===401){setSignIn(true);return;}
       if(!response.ok)throw new Error(response.status===404?'Playback unavailable for this title.':'Unable to start playback.');
-      setStatus('Loading media…');
-      setSession(descriptor(await response.json()));
+      const created=descriptor(await response.json());
+      if(created.events){
+        try{
+          const path='/playback-api/'+created.id+'/progress';
+          const saved=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(4000)});
+          if(!saved.ok)throw new Error('Viewing progress unavailable');
+          const data=savedProgress(await saved.json());
+          tracker.current={path,token,saved:data,busy:null,queued:null,blocked:false,started:false};
+          setNext(data.next_playable_id);
+          if(data.position_ms>0){
+            setOffer({session:created,position:data.completed?0:data.position_ms});
+            return;
+          }
+        }catch{
+          setProgressMessage('Viewing progress is unavailable for this source.');
+        }
+      }
+      open(created,0);
     }catch(e){setStatus(e instanceof Error?e.message:'Playback service unavailable.');}
     finally{setPending(false);}
   }
   async function end(){
     if(!session)return;
     video.current?.pause();
+    await save();
     try{
       const csrf=await fetch('/account-api/csrf',{cache:'no-store'});
       if(!csrf.ok)throw new Error();
@@ -157,17 +267,35 @@ export function Player({playable}:{playable:string}) {
       if(!response.ok&&response.status!==404&&response.status!==401)throw new Error();
       setStatus('Playback session ended.');
     }catch{setStatus('Player closed. Session revocation could not be confirmed.');}
-    finally{setSession(null);}
+    finally{tracker.current=null;setSession(null);}
   }
   return <section className="shelves playback"><h1>Playback</h1>
     {signIn&&<p>Sign in to play. <Link className="button" href={'/login?next='+encodeURIComponent('/watch/'+playable)}>Sign in</Link></p>}
     {status&&<p role="status">{status}</p>}
+    {progressMessage&&<p role="status">{progressMessage}</p>}
+    {offer&&<div className="library-actions">
+      {offer.position>0&&<button className="button" onClick={()=>open(offer.session,offer.position)}>Resume</button>}
+      <button className="button" onClick={()=>open(offer.session,0)}>Start Over</button>
+    </div>}
     {session?<><p>{labels[session.source_type]}</p>
       <video key={session.id} ref={video} aria-label={session.source_type.endsWith('_hls')?'HLS player':'MP4 player'}
         controls playsInline preload="metadata"
         crossOrigin={session.source_type.startsWith('remote_')?'anonymous':undefined}
+        onLoadedMetadata={event=>{
+          const element=event.currentTarget;
+          if(requestedPosition.current>0){
+            element.currentTime=Math.min(requestedPosition.current/1000,Math.max(0,element.duration-.1));
+            requestedPosition.current=0;
+          }
+        }}
         onLoadedData={()=>setStatus('')}
-        onPlaying={()=>setStatus('')}
+        onPlaying={()=>{
+          if(tracker.current)tracker.current.started=true;
+          setFinished(false);setStatus('');
+        }}
+        onPause={()=>void save()}
+        onSeeked={()=>void save()}
+        onEnded={()=>{setFinished(true);void save(true);}}
         onWaiting={()=>setStatus('Buffering…')}
         onError={()=>setStatus('Media could not be played. The source may be unavailable.')}/>
       {session.speed&&<label>Playback speed <select defaultValue="1" onChange={event=>{
@@ -176,9 +304,10 @@ export function Player({playable}:{playable:string}) {
         <option value="0.75">0.75×</option><option value="1">Normal</option>
         <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
       </select></label>}
+      {finished&&next&&<Link className="button" href={'/watch/'+next}>Next episode</Link>}
       {session.attribution&&<p>{session.attribution}</p>}
       <button className="button" onClick={()=>void end()}>End playback session</button>
-    </>:<button className="button" disabled={pending} onClick={()=>void start()}>{pending?'Checking playback…':'Start playback'}</button>}
+    </>:!offer&&<button className="button" disabled={pending} onClick={()=>void start()}>{pending?'Checking playback…':'Start playback'}</button>}
     <Link href="/movies">Browse movies</Link>
   </section>;
 }
