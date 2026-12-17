@@ -1,0 +1,13 @@
+# Optional build-only trust for an environment with a verified custom CA.
+services:
+  api:
+    build:
+      secrets:
+        - build_ca_bundle
+  web:
+    build:
+      secrets:
+        - build_ca_bundle
+secrets:
+  build_ca_bundle:
+    file: ${STREAMX_BUILD_CA_BUNDLE:?Set STREAMX_BUILD_CA_BUNDLE to a trusted PEM CA bundle}

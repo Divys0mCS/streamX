@@ -1,0 +1,5 @@
+# Opt in when using the native operator CLI with the Compose database.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${STREAMX_REGISTRATION_DB_PORT:-15436}:5432"

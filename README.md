@@ -58,3 +58,9 @@ The persistent catalogue can play registered, authorized MP4 sources through a
 native browser player. The synthetic lab includes private local delivery and
 a separate loopback media origin. Follow the [media delivery guide](docs/MEDIA_DELIVERY.md)
 and the [provenance policy](docs/CONTENT_PROVENANCE.md).
+
+### v0.1.0 local release candidate
+
+Use the [Compose startup and recovery guide](docs/LOCAL_DEVELOPMENT.md#phase-1-release-startup-with-compose)
+to run the complete Phase 1 application locally. See the
+[v0.1.0 release notes](docs/RELEASE_NOTES_0.1.0.md) for scope and verification.

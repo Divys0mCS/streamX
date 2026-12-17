@@ -171,3 +171,14 @@ Deleting a history entry replaces its revision and clears its viewing
 values. The hidden marker prevents a delayed update from restoring history.
 The native media element supplies playback events for MP4 and HLS. A stale
 player must be reopened before it can write again.
+
+## ADR-025 · Phase 1 local release build and readiness
+
+Use locked builds with the system certificate store. Allow an operator to
+supply a verified CA bundle as an optional build secret for restricted
+networks. Keep the bundle out of the final images. Build contexts contain
+only application inputs and the runtime processes remain non-root.
+Start the web service after the API confirms the expected database revision.
+Persist the database in a Compose volume and mount the host-operated media
+store read-only. Keep database host access opt-in and loopback-only for
+native registration tools.

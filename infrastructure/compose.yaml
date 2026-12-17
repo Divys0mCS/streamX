@@ -1,13 +1,22 @@
 services:
   api:
     build: ../apps/api
+    user: ${STREAMX_API_USER:-65534:65534}
+    volumes:
+      - type: bind
+        source: ${STREAMX_HOST_MEDIA_ROOT:-../apps/api/local-media/private}
+        target: /var/lib/streamx/media
+        read_only: true
     environment:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
+      STREAMX_MEDIA_ROOT: /var/lib/streamx/media
+      STREAMX_DEMO_REMOTE: ${STREAMX_DEMO_REMOTE:-0}
+      STREAMX_ORIGINS: ${STREAMX_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
       STREAMX_COOKIE_SECURE: ${STREAMX_COOKIE_SECURE:-1}
     ports:
-      - "127.0.0.1:8100:8100"
+      - "127.0.0.1:${STREAMX_COMPOSE_API_PORT:-8100}:8100"
     healthcheck:
-      test: ["CMD", ".venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8100/health',timeout=2).close()"]
+      test: ["CMD", ".venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8100/api/v1/ready',timeout=2).close()"]
       interval: 5s
       timeout: 3s
       retries: 6
@@ -16,7 +25,12 @@ services:
     environment:
       STREAMX_API_URL: http://api:8100
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${STREAMX_COMPOSE_WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/',{signal:AbortSignal.timeout(4000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
     depends_on:
       api:
         condition: service_healthy
