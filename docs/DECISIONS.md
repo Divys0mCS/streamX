@@ -243,3 +243,12 @@ bootstrap from the same timeline on another API instance. The browser
 estimates the server clock over the room socket and seeks when local drift
 exceeds the configured tolerance. Explicit host buttons are the only source
 of room commands. Local player events and media requests stay independent.
+
+## ADR-032 · Invitation rotation and member-filtered room chat
+
+Keep one rotating invitation per room with a short expiry. Preserve
+removal state until the host restores invitation eligibility. Bind a socket
+to its original membership so an old connection cannot resume after a new
+join. Persist bounded room chat and reports in PostgreSQL. Publish only an
+invalidation through Redis and query history with the current viewer's
+permissions and preferences. Render message text without HTML interpretation.

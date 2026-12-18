@@ -1,8 +1,16 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
+from unicodedata import category
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 
 class Create(BaseModel):
@@ -24,6 +32,7 @@ class RoomView(BaseModel):
 
 class Created(RoomView):
     invitation: str
+    invitation_expires_at: datetime
 
 
 class Participant(BaseModel):
@@ -31,6 +40,9 @@ class Participant(BaseModel):
     display_name: str
     role: Literal["host", "participant"]
     online: bool = False
+    removed: bool = False
+    muted: bool = False
+    blocked: bool = False
 
 
 class PlaybackState(BaseModel):
@@ -45,6 +57,7 @@ class Snapshot(BaseModel):
     type: Literal["snapshot"] = "snapshot"
     room: RoomView
     playback: PlaybackState
+    chat_revision: int
     participants: list[Participant]
 
 
@@ -86,6 +99,57 @@ class PlaybackResult(BaseModel):
     playback: PlaybackState
 
 
-incoming: TypeAdapter[Ping | Command] = TypeAdapter(
-    Annotated[Ping | Command, Field(discriminator="type")]
+class ChatSend(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal[1]
+    type: Literal["chat_send"]
+    text: str = Field(strict=True, min_length=1, max_length=240)
+
+    @field_validator("text")
+    @classmethod
+    def clean(cls, value: str) -> str:
+        if not value.strip() or any(category(char) in {"Cc", "Cs"} for char in value):
+            raise ValueError("Enter a single line of text")
+        return value.strip()
+
+
+class ChatResult(BaseModel):
+    version: Literal[1] = 1
+    type: Literal["chat_result"] = "chat_result"
+    accepted: bool
+    reason: Literal["invalid", "rate", "blocked"] | None = None
+
+
+class Invite(BaseModel):
+    invitation: str
+    invitation_expires_at: datetime
+
+
+class ChatMessage(BaseModel):
+    id: int
+    author_id: UUID
+    author: str
+    text: str
+    sent_at: datetime
+    reports: int = 0
+
+
+class ChatPage(BaseModel):
+    items: list[ChatMessage]
+    before: int | None
+
+
+class ChatPreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    muted: bool
+    blocked: bool
+
+
+class ReportMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Literal["abuse", "spam", "other"]
+
+
+incoming: TypeAdapter[Ping | Command | ChatSend] = TypeAdapter(
+    Annotated[Ping | Command | ChatSend, Field(discriminator="type")]
 )

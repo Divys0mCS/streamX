@@ -518,3 +518,16 @@ and run `uv run --directory apps/api python ../web/tests/sync_browser.py`.
 For the adaptive-only variant, set `STREAMX_SYNC_ADAPTIVE=1` and register
 the three-rendition adaptive demo for `the-last-monsoon` with English
 and Spanish AAC tracks and a WebVTT subtitle track.
+
+### Room collaboration
+
+Apply migration `0012_room_collaboration` before restarting the API.
+`STREAMX_ROOM_CHAT_RETENTION_SECONDS` defaults to 28800 and is clamped to
+60–28800. History reads hide expired rows. Sends remove expired rows and
+enforce the room cap. To physically remove expired data from idle and
+closed rooms, schedule `uv run python -m app.rooms.chat` from `apps/api`.
+Each invocation deletes up to 500 eligible messages and their reports.
+Host review is room-local. There is no central moderation queue.
+
+Use the same two local web/API pairs as the synchronized playback check
+and run `uv run --directory apps/api python ../web/tests/collaboration_browser.py`.

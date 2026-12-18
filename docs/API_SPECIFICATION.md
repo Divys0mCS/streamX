@@ -297,3 +297,29 @@ flag. Rejections identify stale sequences, missing host permission or an
 out-of-range target. Successful commands increment the sequence once.
 Participants ignore older revisions. The WebSocket grants room access
 only. Each viewer still needs an independent playback session.
+
+### P3.3 room collaboration
+
+All collaboration endpoints use `/api/v1/rooms/{room_id}` and require room
+membership. HTTP writes also require CSRF. Host-only `POST /invitation`
+rotates the code and `DELETE /invitation` revokes it. Codes expire after
+30 minutes or at room expiry. `POST /members/{user_id}/remove` disconnects
+the participant and revokes the current invitation. `POST
+/members/{user_id}/restore` permits a future invitation-based join.
+
+Send `{"version":1,"type":"chat_send","text":"Hello"}` on the room socket.
+Chat accepts one nonempty line of up to 240 characters and six sends per
+account per ten seconds across instances. `chat_result` acknowledges the
+send or reports throttling. A change in the snapshot's `chat_revision`
+prompts clients to refresh `GET /chat`. History returns at most 25 rows per
+page, newest first, with a `before` cursor for older rows. The host can
+use `GET /chat?review=true` for reported messages and
+`DELETE /chat/{message_id}` for moderation.
+
+`POST /members/{user_id}/preference` sets `muted` and `blocked` booleans.
+Mute hides the target's messages for the viewer. Block hides chat between
+the two members. Neither changes their ability to enter the room or play
+media. `POST /chat/{message_id}/report` accepts `abuse`, `spam` or
+`other` as `reason`. A member can report a visible message by another
+member once. Hosts review report counts. History retains at most 300 messages
+per room and excludes expired messages.

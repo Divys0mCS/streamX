@@ -3,39 +3,25 @@ import Link from 'next/link';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Player} from '../player';
 import {clockMs,playbackState,positionAt,type PlaybackState} from './sync';
-import {request} from '../../lib/account';
+import {api} from './api';
+import {Chat} from './chat';
 
 type Role='host'|'participant';
 type Room={id:string;playable_id:string;role:Role};
-type Participant={id:string;display_name:string;role:Role;online:boolean};
+type Participant={id:string;display_name:string;role:Role;online:boolean;removed:boolean;muted:boolean;blocked:boolean};
 type Created=Room&{invitation:string};
-
-async function api<T>(path='',method='GET',body?:Record<string,string>):Promise<T>{
-  const headers=new Headers();
-  if(method!=='GET'){
-    const {token}=await request<{token:string}>('csrf');
-    headers.set('X-CSRF-Token',token);
-    if(body)headers.set('Content-Type','application/json');
-  }
-  const result=await fetch('/room-api'+path,{method,headers,cache:'no-store',
-    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
-  const data=result.status===204?undefined:await result.json().catch(()=>undefined);
-  if(!result.ok)throw new Error(result.status===401?'Sign in to use private rooms.':
-    typeof data?.error?.message==='string'?data.error.message:'Room request failed.');
-  return data as T;
-}
 
 function participants(message:unknown,room:string):Participant[]|null{
   if(!message||typeof message!=='object')return null;
   const event=message as {version?:number;type?:string;room?:Room;participants?:unknown[]};
-  if(event.version!==1||event.type!=='snapshot'||event.room?.id!==room||!Array.isArray(event.participants)||event.participants.length>12)return null;
+  if(event.version!==1||event.type!=='snapshot'||event.room?.id!==room||!Array.isArray(event.participants)||event.participants.length>48)return null;
   return event.participants.every((value):value is Participant=>!!value&&typeof value==='object'&&
     'id' in value&&typeof value.id==='string'&&'display_name' in value&&typeof value.display_name==='string'&&
     'online' in value&&typeof value.online==='boolean'&&'role' in value&&(value.role==='host'||value.role==='participant'))
     ?event.participants:null;
 }
 
-function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
+function Presence({room,port,driftMs,setInvite}:{room:Room;port:number;driftMs:number;setInvite:(code:string)=>void}){
   const {id,role,playable_id}=room;
   const [status,setStatus]=useState('Connecting…');
   const [members,setMembers]=useState<Participant[]>([]);
@@ -44,6 +30,9 @@ function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
   const [offset,setOffset]=useState<number|null>(null);
   const [pending,setPending]=useState(false);
   const [notice,setNotice]=useState('');
+  const [chatRevision,setChatRevision]=useState<number|null>(null);
+  const [ownId,setOwnId]=useState('');
+  const [chatPending,setChatPending]=useState(false);
   const socketRef=useRef<WebSocket|null>(null);
   const latest=useRef<PlaybackState|null>(null);
   const inFlight=useRef(false);
@@ -78,7 +67,16 @@ function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
           return;
         }
         const list=participants(message,id);
-        if(list)setMembers(list);
+        if(list){
+          setMembers(list);
+          if(Number.isSafeInteger(message.chat_revision))
+            setChatRevision(previous=>Math.max(previous??0,message.chat_revision));
+        }
+        if(message.type==='chat_result'){
+          setChatPending(false);
+          if(!message.accepted)setNotice('Chat rate limit reached. Try again shortly.');
+          return;
+        }
         if(!list&&message.type!=='playback_result')return;
         const next=playbackState(message.playback);
         if(next&&(!latest.current||next.sequence>latest.current.sequence)){
@@ -93,7 +91,7 @@ function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
       }catch{/* Ignore invalid updates. */}
     };
     socket.onclose=()=>{
-      setStatus('Disconnected');setMembers([]);setState(null);setOffset(null);
+      setStatus('Disconnected');setMembers([]);setState(null);setOffset(null);setChatRevision(null);setChatPending(false);
       latest.current=null;inFlight.current=false;setPending(false);window.clearInterval(timer);
     };
     return ()=>{
@@ -111,10 +109,49 @@ function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
     socket.send(JSON.stringify({version:1,type:'playback_command',action,
       base_sequence:current.sequence,...(positionMs===undefined?{}:{position_ms:positionMs})}));
   }
+  useEffect(()=>{
+    let active=true;
+    void fetch('/account-api/me',{cache:'no-store'}).then(response=>response.ok?response.json():null)
+      .then(user=>{if(active&&typeof user?.id==='string')setOwnId(user.id);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
+
+  async function manage(path:string,method:string,body?:Record<string,string|boolean>){
+    try{
+      setNotice('');
+      const result=await api<{invitation:string;invitation_expires_at:string}|undefined>('/'+id+path,method,body);
+      if(path==='/invitation'){
+        setInvite(result?.invitation??'');
+        setNotice(result?'Invitation expires at '+new Date(result.invitation_expires_at).toLocaleTimeString()+'.':'Invitation revoked.');
+      }
+      if(path.endsWith('/remove'))setInvite('');
+    }catch(error){setNotice(error instanceof Error?error.message:'Room request failed.');}
+  }
+
+  function sendChat(text:string){
+    const socket=socketRef.current;
+    if(socket?.readyState!==WebSocket.OPEN||chatPending)return false;
+    setNotice('');setChatPending(true);
+    socket.send(JSON.stringify({version:1,type:'chat_send',text}));
+    return true;
+  }
+
   return <section aria-label="Participants">
     <h2>Participants</h2><p role="status">{status}</p>
     {status==='Disconnected'&&<button type="button" onClick={()=>{setStatus('Connecting…');setAttempt(attempt+1);}}>Reconnect</button>}
-    <ul>{members.map(member=><li key={member.id}>{member.display_name} · {member.role} · {member.online?'Online':'Offline'}</li>)}</ul>
+    {role==='host'&&<div className="chips">
+      <button type="button" onClick={()=>void manage('/invitation','POST')}>New invitation</button>
+      <button type="button" onClick={()=>void manage('/invitation','DELETE')}>Revoke invitation</button>
+    </div>}
+    <ul>{members.map(member=><li key={member.id}>
+      <span>{member.display_name} · {member.role} · {member.removed?'Removed':member.online?'Online':'Offline'}</span>
+      {ownId&&member.id!==ownId&&!member.removed&&<div className="chips">
+        <button type="button" aria-pressed={member.muted} onClick={()=>void manage('/members/'+member.id+'/preference','POST',{muted:!member.muted,blocked:member.blocked})}>{member.muted?'Unmute':'Mute'} {member.display_name}</button>
+        <button type="button" aria-pressed={member.blocked} onClick={()=>void manage('/members/'+member.id+'/preference','POST',{muted:member.muted,blocked:!member.blocked})}>{member.blocked?'Unblock':'Block'} {member.display_name}</button>
+      </div>}
+      {role==='host'&&member.role==='participant'&&<button type="button" onClick={()=>void manage('/members/'+member.id+'/'+(member.removed?'restore':'remove'),'POST')}>{member.removed?'Allow rejoining for':'Remove'} {member.display_name}</button>}
+    </li>)}</ul>
+    {chatRevision!==null&&<Chat room={id} revision={chatRevision} ownId={ownId} host={role==='host'} pending={chatPending} send={sendChat}/>}
     {state&&<p>Room playback · {state.playing?'Playing':'Paused'} · Revision {state.sequence}</p>}
     {notice&&<p role="status">{notice}</p>}
     {role==='host'&&<div className="account-panel" aria-label="Room playback controls">
@@ -176,7 +213,7 @@ export function Rooms({playable,port,driftMs}:{playable:string|null;port:number;
     {current&&<section aria-label="Current room">
       <h2>Room {current.id.slice(0,8)}</h2>
       {invite&&<label>Share this invitation code <input readOnly value={invite} onFocus={event=>event.currentTarget.select()}/></label>}
-      <Presence key={current.id} room={current} port={port} driftMs={driftMs}/>
+      <Presence key={current.id} room={current} port={port} driftMs={driftMs} setInvite={setInvite}/>
       <button className="button" disabled={busy} onClick={()=>void change(async()=>{
         const path='/'+current.id;
         await api(path+(current.role==='host'?'':'/leave'),current.role==='host'?'DELETE':'POST');
