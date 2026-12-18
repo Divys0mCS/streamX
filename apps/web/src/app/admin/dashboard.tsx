@@ -10,7 +10,7 @@ type Source={id:string;kind:string;provider:string;enabled:boolean;rights:string
 type Detail=Entry&{synopsis:string;industry:string;sources:Source[];playables:{id:string;label:string}[];
   has_next:boolean;provider:{id:number;kind:'movie'|'tv';refreshed_at:string;metadata:Record<string,unknown>}|null};
 type Rendition={height:number;width:number;target_video_kbps:number;duration_ms:number;size:number;audio_tracks:number;subtitle_tracks:number;validated:boolean};
-type RenditionSet={renditions:Rendition[];thumbnail:{size:number};skipped_subtitle_tracks:number};
+type RenditionSet={hls?:{segments:number;audio_tracks:number;subtitle_tracks:number};renditions:Rendition[];thumbnail:{size:number};skipped_subtitle_tracks:number};
 type Job={id:string;status:string;progress:number;attempts:number;error:string|null;source_id:string|null;rendition_heights:number[]|null;renditions:RenditionSet|null};
 type JobPage={items:Job[];has_next:boolean};
 type Results={items:{id:number;name:string}[];pages:number};
@@ -139,7 +139,8 @@ export function Dashboard(){
         <span>{job.id.slice(0,8)} · {job.status==='dead'?'Failed':job.status} · Attempt {job.attempts} of 3</span>
         <progress value={job.progress} max={100} aria-label={'Job progress '+job.id.slice(0,8)}/>
         {job.rendition_heights&&<p>Requested profiles · {job.rendition_heights.map(h=>h+'p').join(', ')}</p>}
-        {job.renditions&&<details><summary>Validated private renditions</summary>
+        {job.renditions&&<details><summary>Validated renditions</summary>
+          {job.renditions.hls&&<p>Adaptive HLS ready · {job.renditions.hls.segments} segments per rendition · {job.renditions.hls.audio_tracks} audio · {job.renditions.hls.subtitle_tracks} subtitles</p>}
           <ul>{job.renditions.renditions.map(row=><li key={row.height}>
             {row.width}×{row.height} · {row.target_video_kbps} kbps target · {(row.duration_ms/1000).toFixed(2)} s · {Math.round(row.size/1024)} KiB · {row.audio_tracks} audio · {row.subtitle_tracks} subtitles
           </li>)}</ul>
@@ -210,7 +211,7 @@ export function Dashboard(){
         <label>Origin<input name="origin" maxLength={180} required/></label>
         <label>Attribution<input name="attribution" maxLength={1000}/></label>
         <label><input name="confirmed" type="checkbox" required/> I confirm authorization for playback</label>
-        <label><input type="checkbox" name="transcode"/> Generate private bitrate renditions</label>
+        <label><input type="checkbox" name="transcode"/> Generate adaptive HLS and bitrate renditions</label>
         <button disabled={busy}>Queue validation</button>
       </form>}
     </section>}

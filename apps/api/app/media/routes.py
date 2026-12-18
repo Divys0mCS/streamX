@@ -15,7 +15,9 @@ from ..auth.routes import IDLE, active, now, resolve, unauthorized
 from ..auth.security import AuthError, Cookies, csrf_for
 from ..db.models import MediaAsset
 from ..db.session import request_session
+from ..jobs.models import MediaJob, RenditionSet
 from ..library import Progress, SaveProgress, progress
+from .adaptive import MASTER, MAX_ARTIFACT_SIZE, OBJECT, local_object
 from .hls import MANIFEST, deliver_hls, playlist
 from .models import MediaSource, PlaybackSession
 from .providers import capabilities, checked_remote
@@ -37,7 +39,7 @@ SourceKind = Literal["local_mp4", "remote_mp4", "local_hls", "remote_hls"]
 class Playback(BaseModel):
     id: UUID
     source_type: SourceKind
-    player: Literal["native_mp4", "hls"]
+    player: Literal["native_mp4", "hls", "adaptive_hls"]
     playback_available: Literal[True] = True
     expires_at: datetime
     reference: str
@@ -49,10 +51,35 @@ def missing() -> AuthError:
     return AuthError(404, "PLAYBACK_UNAVAILABLE", "Playback is unavailable.")
 
 
-def descriptor(session: PlaybackSession, source: MediaSource) -> Playback:
+def descriptor(db: Session, session: PlaybackSession, source: MediaSource) -> Playback:
     kind = cast(SourceKind, source.kind)
     hls = kind.endswith("_hls")
-    if kind.startswith("local_"):
+    adaptive = session.rendition_set_id is not None
+    features = capabilities(kind)
+    if adaptive:
+        package = RenditionSet.manifest["hls"]
+        tracks = db.execute(
+            select(
+                package["video_tracks"].as_integer(),
+                package["audio_tracks"].as_integer(),
+                package["subtitle_tracks"].as_integer(),
+            )
+            .join(MediaJob, RenditionSet.job_id == MediaJob.id)
+            .where(
+                RenditionSet.id == session.rendition_set_id,
+                RenditionSet.status == "ready",
+                MediaJob.source_id == source.id,
+            )
+        ).one_or_none()
+        if tracks is None or not tracks[0]:
+            raise missing()
+        features.update(
+            quality=tracks[0] > 1,
+            multiple_audio=(tracks[1] or 0) > 1,
+            subtitles=(tracks[2] or 0) > 0,
+        )
+        reference = f"/playback-api/{session.id}/abr/{MASTER}"
+    elif kind.startswith("local_"):
         suffix = f"hls/{MANIFEST}" if hls else "media"
         reference = f"/playback-api/{session.id}/{suffix}"
     else:
@@ -60,10 +87,10 @@ def descriptor(session: PlaybackSession, source: MediaSource) -> Playback:
     return Playback(
         id=session.id,
         source_type=kind,
-        player="hls" if hls else "native_mp4",
+        player="adaptive_hls" if adaptive else "hls" if hls else "native_mp4",
         expires_at=session.expires_at,
         reference=reference,
-        capabilities=capabilities(kind),
+        capabilities=features,
         attribution=source.attribution,
     )
 
@@ -173,7 +200,21 @@ def router_for(origins: list[str]) -> APIRouter:
                 "PLAYBACK_LIMIT",
                 "Close a playback session before opening another.",
             )
+        batch = None
+        if source.kind == "local_mp4":
+            batch = db.scalar(
+                select(RenditionSet.id)
+                .join(MediaJob)
+                .where(
+                    MediaJob.source_id == source.id,
+                    RenditionSet.status == "ready",
+                    RenditionSet.manifest["hls"].as_string().is_not(None),
+                )
+                .order_by(RenditionSet.cleanup_at.desc(), RenditionSet.id.desc())
+                .limit(1)
+            )
         row = PlaybackSession(
+            rendition_set_id=batch,
             login_id=login.id,
             user_id=user.id,
             source_id=source.id,
@@ -182,7 +223,7 @@ def router_for(origins: list[str]) -> APIRouter:
         )
         db.add(row)
         db.flush()
-        result = descriptor(row, source)
+        result = descriptor(db, row, source)
         db.commit()
         return result
 
@@ -192,7 +233,7 @@ def router_for(origins: list[str]) -> APIRouter:
         options = find(db, source=row.source_id)
         if not options or not usable(*options[0]):
             raise missing()
-        return descriptor(row, options[0][0])
+        return descriptor(db, row, options[0][0])
 
     def progress_source(
         request: Request, db: Session, id: UUID, write: bool
@@ -234,7 +275,7 @@ def router_for(origins: list[str]) -> APIRouter:
         if row.expires_at <= stamp or deadline <= stamp:
             raise missing()
         row.expires_at = deadline
-        result = descriptor(row, source)
+        result = descriptor(db, row, source)
         db.commit()
         return result
 
@@ -284,6 +325,48 @@ def router_for(origins: list[str]) -> APIRouter:
         try:
             folder = LocalStorage.configured().path(key).with_suffix(".hls")
             return deliver_hls(folder, name, header, request.method == "HEAD")
+        except (OSError, ValueError):
+            raise missing() from None
+
+    @router.get("/sessions/{id}/abr/{name}", operation_id="get_playback_adaptive")
+    @router.head("/sessions/{id}/abr/{name}", operation_id="head_playback_adaptive")
+    def adaptive_media(id: UUID, name: str, request: Request, db: Db) -> Response:
+        row, _ = owned(request, db, id)
+        if (
+            row.rendition_set_id is None
+            or not OBJECT.fullmatch(name)
+            or not find(db, source=row.source_id)
+        ):
+            raise missing()
+        entry = db.execute(
+            select(
+                RenditionSet.backend,
+                RenditionSet.manifest["hls"]["objects"][name].as_integer(),
+            )
+            .join(MediaJob)
+            .where(
+                RenditionSet.id == row.rendition_set_id,
+                RenditionSet.status == "ready",
+                MediaJob.source_id == row.source_id,
+            )
+        ).one_or_none()
+        if entry is None:
+            raise missing()
+        backend, size = entry
+        if size is None or not 0 < size <= MAX_ARTIFACT_SIZE:
+            raise missing()
+        token = row.rendition_set_id.hex
+        db.rollback()
+        ranges = request.headers.getlist("range")
+        header = ranges[0] if len(ranges) == 1 else ("," if ranges else None)
+        head = request.method == "HEAD"
+        try:
+            if backend == "s3":
+                return S3Storage().deliver(
+                    f"{token}/{name}", header, head, area="adaptive", expected_size=size
+                )
+            folder = LocalStorage.configured().root / ".renditions" / token / "hls"
+            return local_object(folder, name, size, header, head)
         except (OSError, ValueError):
             raise missing() from None
 

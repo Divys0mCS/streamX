@@ -447,3 +447,19 @@ original registered source.
 The targeted suite is `uv run pytest -q tests/test_renditions.py
 tests/test_media_jobs.py` with the existing test PostgreSQL and Redis
 settings. Set `STREAMX_TEST_S3_ENDPOINT` to include the local Moto S3 test.
+
+## P2.4 adaptive HLS
+
+Apply `uv run alembic upgrade head` and restart the API and Redis worker.
+In **Administration**, queue an authorized synthetic MP4 with **Generate
+adaptive HLS and bitrate renditions** enabled. Expand the completed job's
+rendition summary and start a new playback session for the published title.
+The same upload path works with local or configured private S3 storage.
+
+The browser test uses a fresh seeded loopback database ending in `_test`
+and a synthetic MP4 at least 40 seconds long and at least 720p. Run
+`uv run --directory apps/api python ../web/tests/adaptive_browser.py` from
+the repository root after starting the API, web application and worker.
+Set `STREAMX_WEB_URL`, `STREAMX_INGEST_BROWSER_DATABASE_URL` (Psycopg URL
+without the SQLAlchemy driver suffix) and `STREAMX_INGEST_BROWSER_MP4`.
+In PowerShell use `$env:NAME = "value"` for the same variables and command.
