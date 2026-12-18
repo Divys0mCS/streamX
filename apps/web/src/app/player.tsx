@@ -66,6 +66,10 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
   const [subtitles,setSubtitles]=useState<string[]>([]);
   const [subtitle,setSubtitle]=useState(-1);
   const video=useRef<HTMLVideoElement>(null);
+  const roomMode=!!synchronization;
+  const roomConnected=!!synchronization?.state;
+  const [authorizationHold,setAuthorizationHold]=useState(false);
+  const mediaInterrupted=useRef(false);
   const [activationNeeded,setActivationNeeded]=useState(false);
   const autoplayBlocked=useRef(false);
   const tracker=useRef<Tracker|null>(null);
@@ -114,6 +118,7 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
 
   function open(value:Playback,position:number){
     requestedPosition.current=position;
+    setAuthorizationHold(false);mediaInterrupted.current=false;
     setOffer(null);
     setStatus('Loading media…');
     setQualities([]);setQuality(-1);setPlayingQuality(0);
@@ -147,6 +152,7 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
     let checking=false;
     let expiry=Date.parse(current.expires_at);
     let timer:number;
+    let retryCheck:number|undefined;
     const abort=new AbortController();
     function stop(message:string){
       if(!active)return;
@@ -158,6 +164,21 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
       window.clearTimeout(timer);
       timer=window.setTimeout(()=>stop('Playback session expired. Start playback again.'),Math.max(0,expiry-Date.now()));
     }
+    function unavailable(){
+      if(!active)return;
+      if(!roomMode){stop('Playback authorization could not be verified.');return;}
+      video.current?.pause();
+      setAuthorizationHold(true);
+      setStatus('Waiting to verify playback authorization…');
+      window.clearTimeout(retryCheck);
+      retryCheck=window.setTimeout(()=>void check(),2000);
+    }
+    function acceptStatus(response:Response){
+      if(response.ok)return true;
+      if(roomMode&&(response.status>=500||response.status===429))unavailable();
+      else stop('Playback session is no longer available.');
+      return false;
+    }
     async function check(){
       if(!active||checking)return;
       if(Date.now()>=expiry){stop('Playback session expired. Start playback again.');return;}
@@ -166,26 +187,36 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
         const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(6000)]);
         const base='/playback-api/'+current.id;
         const response=await fetch(base,{cache:'no-store',signal});
-        if(!response.ok){stop('Playback session is no longer available.');return;}
-        if(expiry-Date.now()>90000)return;
+        if(!acceptStatus(response)||!active)return;
+        if(expiry-Date.now()>90000){
+          window.clearTimeout(retryCheck);setAuthorizationHold(false);
+          setStatus(previous=>previous==='Waiting to verify playback authorization…'?'':previous);
+          return;
+        }
         const csrf=await fetch('/account-api/csrf',{cache:'no-store',signal});
-        if(!csrf.ok){stop('Playback session is no longer available.');return;}
+        if(!acceptStatus(csrf))return;
         const {token}=await csrf.json();
         const renewed=await fetch(base+'/renew',{method:'POST',headers:{'X-CSRF-Token':token},signal});
-        if(!renewed.ok){stop('Playback session is no longer available.');return;}
+        if(!acceptStatus(renewed))return;
         const updated=descriptor(await renewed.json());
-        if(updated.id!==current.id||updated.reference!==current.reference)throw new Error('Playback source changed');
+        if(updated.id!==current.id||updated.reference!==current.reference){stop('Playback source changed.');return;}
         if(!active)return;
         expiry=Date.parse(updated.expires_at);
         scheduleExpiry();
-      } catch {stop('Playback authorization could not be verified.');}
+        window.clearTimeout(retryCheck);setAuthorizationHold(false);
+        setStatus(previous=>previous==='Waiting to verify playback authorization…'?'':previous);
+      } catch {unavailable();}
       finally {checking=false;}
     }
     scheduleExpiry();
     const verify=window.setInterval(()=>void check(),15000);
     window.addEventListener('streamx-account',check);
-    return ()=>{active=false;abort.abort();window.clearTimeout(timer);window.clearInterval(verify);window.removeEventListener('streamx-account',check);};
-  },[session]);
+    if(roomMode)window.addEventListener('online',check);
+    return ()=>{
+      active=false;abort.abort();window.clearTimeout(timer);window.clearTimeout(retryCheck);window.clearInterval(verify);
+      window.removeEventListener('streamx-account',check);window.removeEventListener('online',check);
+    };
+  },[session,roomMode]);
 
   useEffect(()=>{
     const element=video.current;
@@ -230,6 +261,7 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
           setStatus('Recovering playback…');
           hls.recoverMediaError();
         }else{
+          if(error.type===Hls.ErrorTypes.NETWORK_ERROR)mediaInterrupted.current=true;
           hls.stopLoad();
           setStatus('Media could not be played. End the session to try again.');
         }
@@ -248,10 +280,18 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
     };
   },[session]);
 
-  const roomMode=!!synchronization;
+  useEffect(()=>{
+    if(!roomConnected||!session||authorizationHold||!mediaInterrupted.current)return;
+    const element=video.current;
+    if(!element)return;
+    mediaInterrupted.current=false;
+    if(hlsControl.current)hlsControl.current.startLoad();
+    else element.load();
+  },[roomConnected,session,authorizationHold]);
   const roomState=synchronization?.state;
   const offset=synchronization?.offsetMs??0;
   const drift=synchronization?.driftMs??400;
+  const correction=synchronization?.onCorrection;
   useEffect(()=>{
     const element=video.current;
     if(!roomMode||!session||!element)return;
@@ -259,11 +299,13 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
     let starting=false;
     function reconcile(){
       if(!active||!element)return;
-      if(!roomState){element.pause();return;}
+      if(!roomState||authorizationHold){element.pause();return;}
       if(element.readyState<1||!Number.isFinite(element.duration))return;
       if(element.playbackRate!==1)element.playbackRate=1;
       const target=Math.min(element.duration,positionAt(roomState,clockMs()+offset));
-      if(!element.seeking&&Math.abs(element.currentTime-target)>drift/1000){
+      const deviation=Math.abs(element.currentTime-target)*1000;
+      if(!element.seeking&&deviation>drift){
+        correction?.(deviation);
         element.currentTime=target;
       }
       if(!roomState.playing||target>=element.duration){
@@ -288,7 +330,7 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
       element.removeEventListener('loadedmetadata',reconcile);
       element.removeEventListener('seeked',reconcile);
     };
-  },[roomMode,roomState,offset,drift,session]);
+  },[roomMode,roomState,offset,drift,session,correction,authorizationHold]);
 
   async function start(){
     setPending(true);setStatus('');setSignIn(false);setFinished(false);setNext(null);setProgressMessage('');
@@ -365,7 +407,7 @@ export function Player({playable,synchronization}:{playable:string;synchronizati
         onSeeked={()=>void save()}
         onEnded={()=>{setFinished(true);void save(true);}}
         onWaiting={()=>setStatus('Buffering…')}
-        onError={()=>setStatus('Media could not be played. The source may be unavailable.')}/>
+        onError={()=>{mediaInterrupted.current=true;setStatus('Media could not be played. The source may be unavailable.');}}/>
       {qualities.length>1&&<label>Quality <select value={quality} onChange={event=>{
         const value=Number(event.currentTarget.value);
         if(hlsControl.current){hlsControl.current.nextLevel=value;setQuality(value);}

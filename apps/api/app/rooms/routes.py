@@ -1,6 +1,8 @@
 """Private room operations and bounded, session-authenticated presence."""
 
 import asyncio
+import json
+import logging
 from collections import Counter, deque
 from contextlib import suppress
 from time import monotonic, time
@@ -49,6 +51,8 @@ from .protocol import (
     Snapshot,
     incoming,
 )
+
+logger = logging.getLogger("uvicorn.error")
 
 Db = Annotated[Session, Depends(request_session)]
 PREFIX = "streamx:rooms:v1:"
@@ -250,6 +254,11 @@ def router_for(origins: list[str]) -> APIRouter:
         notify(store, room_id)
         return Response(status_code=204)
 
+    @router.get("/{room_id}/status", status_code=204)
+    def status(room_id: UUID, request: Request, db: Db) -> Response:
+        service.membership(db, token(request), room_id)
+        return Response(status_code=204)
+
     @router.websocket("/{room_id}/socket")
     async def socket(websocket: WebSocket, room_id: UUID) -> None:
         nonlocal connections
@@ -268,6 +277,16 @@ def router_for(origins: list[str]) -> APIRouter:
             await websocket.close(code=1013)
             return
         connections += 1
+        started = monotonic()
+        sent_snapshots = 0
+        end = "disconnect"
+
+        async def stop(code: int, reason: str) -> None:
+            nonlocal end
+            end = reason
+            with suppress(WebSocketDisconnect, OSError):
+                await websocket.close(code=code)
+
         presence_key = PREFIX + "presence:" + room_id.hex
         presence: str | None = None
         receiver: asyncio.Task[Message] | None = None
@@ -305,7 +324,7 @@ def router_for(origins: list[str]) -> APIRouter:
         try:
             authenticated, access = await run_in_threadpool(identity)
             if user_connections[authenticated] >= 4:
-                await websocket.close(code=1013)
+                await stop(1013, "capacity")
                 return
             owner = authenticated
             user_connections[owner] += 1
@@ -322,10 +341,11 @@ def router_for(origins: list[str]) -> APIRouter:
                 emitted = ""
                 checked = 0.0
                 dirty = True
+                refresh = False
                 while True:
                     now = monotonic()
                     if now - heartbeat >= HEARTBEAT_TIMEOUT:
-                        await websocket.close(code=1008)
+                        await stop(1013, "heartbeat_timeout")
                         return
                     if receiver.done():
                         frame = receiver.result()
@@ -336,21 +356,32 @@ def router_for(origins: list[str]) -> APIRouter:
                             not isinstance(body, str)
                             or len(body.encode()) > FRAME_BYTES
                         ):
-                            await websocket.close(code=1009)
+                            await stop(1009, "frame_size")
                             return
                         while samples and now - samples[0] >= 10:
                             samples.popleft()
                         if len(samples) >= 12:
-                            await websocket.close(code=1008)
+                            await stop(1008, "frame_rate")
                             return
                         samples.append(now)
                         try:
                             message = incoming.validate_json(body)
                         except ValidationError:
-                            await websocket.close(code=1008)
+                            await stop(1008, "invalid_frame")
                             return
                         if isinstance(message, Ping):
                             heartbeat = now
+                            refresh = refresh or message.refresh
+                            if message.corrections and message.drift_ms is not None:
+                                logger.info(
+                                    json.dumps(
+                                        {
+                                            "event": "room_sync_sample",
+                                            "corrections": message.corrections,
+                                            "max_drift_ms": message.drift_ms,
+                                        }
+                                    )
+                                )
                             await touch(member)
                             pong = Pong(
                                 echo=message.echo,
@@ -382,8 +413,10 @@ def router_for(origins: list[str]) -> APIRouter:
                             outgoing = result.model_dump_json()
                         await asyncio.wait_for(websocket.send_text(outgoing), 3)
                         receiver = asyncio.create_task(websocket.receive())
-                    if now - checked >= CHECK_SECONDS or (
-                        dirty and now - checked >= 0.5
+                    if (
+                        refresh
+                        or now - checked >= CHECK_SECONDS
+                        or (dirty and now - checked >= 0.5)
                     ):
                         state = await run_in_threadpool(read)
                         active = await store.zrangebyscore(presence_key, time(), "+inf")
@@ -393,9 +426,14 @@ def router_for(origins: list[str]) -> APIRouter:
                                 not participant.removed and participant.id.hex in online
                             )
                         payload = state.model_dump_json()
-                        if payload != emitted:
-                            await asyncio.wait_for(websocket.send_text(payload), 3)
+                        if refresh or payload != emitted:
                             emitted = payload
+                            sent_snapshots += 1
+                            state.delivery = sent_snapshots
+                            await asyncio.wait_for(
+                                websocket.send_text(state.model_dump_json()), 3
+                            )
+                        refresh = False
                         checked = monotonic()
                         dirty = False
                     if await sub.get_message(
@@ -403,11 +441,11 @@ def router_for(origins: list[str]) -> APIRouter:
                     ):
                         dirty = True
         except AuthError as exc:
-            await websocket.close(code=4401 if exc.status == 401 else 4404)
+            await stop(4401 if exc.status == 401 else 4404, "access_ended")
         except ValidationError:
-            await websocket.close(code=1008)
+            await stop(1008, "invalid_frame")
         except (RedisError, SQLAlchemyError, TimeoutError):
-            await websocket.close(code=1013)
+            await stop(1013, "dependency_unavailable")
         except (WebSocketDisconnect, OSError):
             pass
         finally:
@@ -418,11 +456,22 @@ def router_for(origins: list[str]) -> APIRouter:
                     del user_connections[owner]
             if receiver is not None:
                 receiver.cancel()
-                with suppress(asyncio.CancelledError, WebSocketDisconnect):
+                with suppress(asyncio.CancelledError, WebSocketDisconnect, OSError):
                     await receiver
             if presence is not None:
                 with suppress(RedisError):
                     await store.zrem(presence_key, presence)
                     await store.publish(channel(room_id), "changed")
+            if owner is not None:
+                logger.info(
+                    json.dumps(
+                        {
+                            "event": "room_socket_closed",
+                            "reason": end,
+                            "duration_ms": round((monotonic() - started) * 1000),
+                            "snapshots": sent_snapshots,
+                        }
+                    )
+                )
 
     return router

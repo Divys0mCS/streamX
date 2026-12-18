@@ -153,3 +153,28 @@ history read after the socket signals a revision. Each history read applies
 mute and block rules. Host review can surface reported messages for
 moderation. Current membership access IDs fence sockets across removal
 and re-authorization. Playback sequence and authorization remain separate.
+
+### P3.4 room failure recovery
+
+Clients retry transient failures up to eight times with jittered
+exponential backoff capped at eight seconds. Recovery waits for a fresh
+snapshot and clock sample before resuming. The API uses PostgreSQL for
+authoritative state, membership and permission checks after restart.
+Redis presence is ephemeral. An abandoned lease ages out within 60
+seconds and reconnecting clients recreate their presence. API processes
+with rooms enabled sweep up to 100 expired rooms per minute per process
+using skip-locked row selection. Room deletion cascades through member
+and chat records.
+
+A host disconnect leaves the last timeline in effect for connected
+members. Host commands resume only after the original host reconnects.
+Clients pause locally while they recover their room connection. The media
+session must still be valid. On transient media authorization failures,
+room clients pause and retry within the existing session expiry. Expired
+media sessions require the viewer to start playback again.
+
+The Phase 3 release keeps room recovery independent of media-worker
+recovery. PostgreSQL is authoritative for room membership and timelines,
+Redis Pub/Sub distributes room invalidations, and Redis Streams keeps
+media work on its existing queue. Recovery rebuilds client state from
+snapshots and continues to use the existing media authorization boundary.

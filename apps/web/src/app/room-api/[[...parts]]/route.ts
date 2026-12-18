@@ -11,6 +11,7 @@ async function proxy(request:NextRequest,context:Context):Promise<Response>{
   const leave=parts.length===2&&uuid.test(parts[0])&&parts[1]==='leave'&&method==='POST';
   const close=parts.length===1&&uuid.test(parts[0])&&method==='DELETE';
   const inRoom=parts.length>=2&&uuid.test(parts[0]);
+  const status=inRoom&&parts.length===2&&parts[1]==='status'&&method==='GET';
   const invitation=inRoom&&parts.length===2&&parts[1]==='invitation'&&['POST','DELETE'].includes(method);
   const chat=inRoom&&parts[1]==='chat'&&(
     parts.length===2&&method==='GET'||
@@ -18,7 +19,7 @@ async function proxy(request:NextRequest,context:Context):Promise<Response>{
       parts.length===3&&method==='DELETE'||parts.length===4&&parts[3]==='report'&&method==='POST'));
   const member=inRoom&&parts.length===4&&parts[1]==='members'&&uuid.test(parts[2])&&
     ['remove','restore','preference'].includes(parts[3])&&method==='POST';
-  if(!collection&&!join&&!leave&&!close&&!invitation&&!chat&&!member)return new Response(null,{status:404});
+  if(!collection&&!join&&!leave&&!close&&!invitation&&!chat&&!member&&!status)return new Response(null,{status:404});
   const headers=new Headers();
   for(const name of ['cookie','origin','x-csrf-token','content-type']){
     const value=request.headers.get(name);

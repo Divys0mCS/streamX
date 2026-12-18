@@ -461,3 +461,39 @@ def test_chat_rate_shared_across_instances(
             with pytest.raises(WebSocketDisconnect) as closed:
                 b.receive_json()
             assert closed.value.code == 1008
+
+
+def test_refresh_snapshot_and_expired_room_cleanup(
+    setup: tuple[UUID, UUID, object],
+    rooms_redis: None,
+    seeded: Engine,
+) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    from app.rooms.maintenance import purge_rooms
+
+    with client() as host:
+        signed_in(host)
+        identifier, _ = room(host, setup[0])
+        base = f"{BASE}/{identifier}"
+        with host.websocket_connect(
+            "wss://localhost" + base + "/socket", headers=WS
+        ) as socket:
+            initial = socket.receive_json()
+            socket.send_json({"version": 1, "type": "ping", "echo": 1, "refresh": True})
+            assert socket.receive_json()["echo"] == 1
+            checkpoint = socket.receive_json()
+            assert checkpoint["delivery"] == initial["delivery"] + 1
+            assert checkpoint["playback"] == initial["playback"]
+            assert host.get(base + "/status").status_code == 204
+            with seeded.begin() as db:
+                db.execute(
+                    update(Room)
+                    .where(Room.id == UUID(identifier))
+                    .values(expires_at=now())
+                )
+            assert purge_rooms(sessionmaker(seeded)) >= 1
+            assert host.get(base + "/status").status_code == 404
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4404

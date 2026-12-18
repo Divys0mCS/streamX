@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Player} from '../player';
 import {clockMs,playbackState,positionAt,type PlaybackState} from './sync';
 import {api} from './api';
 import {Chat} from './chat';
+import {connectRoom,type SyncMetrics} from './connection';
 
 type Role='host'|'participant';
 type Room={id:string;playable_id:string;role:Role};
@@ -21,7 +22,7 @@ function participants(message:unknown,room:string):Participant[]|null{
     ?event.participants:null;
 }
 
-function Presence({room,port,driftMs,setInvite}:{room:Room;port:number;driftMs:number;setInvite:(code:string)=>void}){
+function Presence({room,port,driftMs,setInvite}:{room:Room;port:number|null;driftMs:number;setInvite:(code:string)=>void}){
   const {id,role,playable_id}=room;
   const [status,setStatus]=useState('Connecting…');
   const [members,setMembers]=useState<Participant[]>([]);
@@ -37,69 +38,54 @@ function Presence({room,port,driftMs,setInvite}:{room:Room;port:number;driftMs:n
   const latest=useRef<PlaybackState|null>(null);
   const inFlight=useRef(false);
 
-  useEffect(()=>{
-    const target=new URL('/api/v1/rooms/'+id+'/socket',window.location.href);
-    target.protocol=window.location.protocol==='https:'?'wss:':'ws:';
-    target.port=String(port);
-    const socket=new WebSocket(target);
-    socketRef.current=socket;
-    let sent=0;
-    let bestRtt=Infinity;
-    const ping=()=>{
-      if(socket.readyState===WebSocket.OPEN){
-        sent=Math.round(clockMs());
-        socket.send(JSON.stringify({version:1,type:'ping',echo:sent}));
+  const metrics=useRef<SyncMetrics>({corrections:0,maxDriftMs:0});
+  const [recovery,setRecovery]=useState('');
+  const onCorrection=useCallback((driftMs:number)=>{
+    metrics.current.corrections=Math.min(1000,metrics.current.corrections+1);
+    metrics.current.maxDriftMs=Math.max(metrics.current.maxDriftMs,Math.min(60000,Math.round(driftMs)));
+  },[]);
+
+  useEffect(()=>connectRoom(id,port,{
+    socket:socket=>{socketRef.current=socket;},
+    state:(value,detail)=>{setStatus(value);if(detail)setRecovery(detail);},
+    offset:setOffset,
+    reset:()=>{
+      setMembers([]);setState(null);setOffset(null);setChatRevision(null);setChatPending(false);
+      latest.current=null;inFlight.current=false;setPending(false);
+    },
+    metrics:()=>{
+      const sample=metrics.current;
+      metrics.current={corrections:0,maxDriftMs:0};
+      return sample;
+    },
+    frame:frame=>{
+      const message=frame as typeof frame&{playback?:unknown;chat_revision?:number;accepted?:boolean;reason?:string};
+      const list=participants(message,id);
+      if(list){
+        setMembers(list);
+        const revision=message.chat_revision;
+        if(typeof revision==='number'&&Number.isSafeInteger(revision))
+          setChatRevision(previous=>Math.max(previous??0,revision));
       }
-    };
-    const timer=window.setInterval(ping,15000);
-    socket.onopen=()=>{setStatus('Connected');ping();};
-    socket.onmessage=event=>{
-      try{
-        const message=JSON.parse(event.data);
-        if(message.version!==1)return;
-        if(message.type==='pong'){
-          const received=clockMs();
-          const rtt=received-sent;
-          if(message.echo===sent&&Number.isSafeInteger(message.server_at_ms)&&rtt>=0&&rtt<=bestRtt+50){
-            bestRtt=Math.min(bestRtt,rtt);
-            setOffset(message.server_at_ms-(sent+rtt/2));
-          }
-          return;
-        }
-        const list=participants(message,id);
-        if(list){
-          setMembers(list);
-          if(Number.isSafeInteger(message.chat_revision))
-            setChatRevision(previous=>Math.max(previous??0,message.chat_revision));
-        }
-        if(message.type==='chat_result'){
-          setChatPending(false);
-          if(!message.accepted)setNotice('Chat rate limit reached. Try again shortly.');
-          return;
-        }
-        if(!list&&message.type!=='playback_result')return;
-        const next=playbackState(message.playback);
-        if(next&&(!latest.current||next.sequence>latest.current.sequence)){
-          latest.current=next;
-          setState(next);
-        }
-        if(message.type==='playback_result'){
-          inFlight.current=false;setPending(false);
-          if(!message.accepted)setNotice(message.reason==='stale'?'Room playback changed. Try again.':
-            message.reason==='out_of_range'?'Choose a position inside the video.':'Only the host controls room playback.');
-        }
-      }catch{/* Ignore invalid updates. */}
-    };
-    socket.onclose=()=>{
-      setStatus('Disconnected');setMembers([]);setState(null);setOffset(null);setChatRevision(null);setChatPending(false);
-      latest.current=null;inFlight.current=false;setPending(false);window.clearInterval(timer);
-    };
-    return ()=>{
-      window.clearInterval(timer);
-      socket.onopen=null;socket.onmessage=null;socket.onclose=null;
-      socketRef.current=null;socket.close();
-    };
-  },[id,port,attempt]);
+      if(message.type==='chat_result'){
+        setChatPending(false);
+        if(!message.accepted)setNotice('Chat rate limit reached. Try again shortly.');
+        return false;
+      }
+      if(!list&&message.type!=='playback_result')return false;
+      const next=playbackState(message.playback);
+      if(next&&(!latest.current||next.sequence>latest.current.sequence)){
+        latest.current=next;
+        setState(next);
+      }
+      if(message.type==='playback_result'){
+        inFlight.current=false;setPending(false);
+        if(!message.accepted)setNotice(message.reason==='stale'?'Room playback changed. Try again.':
+          message.reason==='out_of_range'?'Choose a position inside the video.':'Only the host controls room playback.');
+      }
+      return !!list&&!!next;
+    },
+  }),[id,port,attempt]);
 
   function send(action:'play'|'pause'|'seek',positionMs?:number){
     const socket=socketRef.current;
@@ -138,7 +124,8 @@ function Presence({room,port,driftMs,setInvite}:{room:Room;port:number;driftMs:n
 
   return <section aria-label="Participants">
     <h2>Participants</h2><p role="status">{status}</p>
-    {status==='Disconnected'&&<button type="button" onClick={()=>{setStatus('Connecting…');setAttempt(attempt+1);}}>Reconnect</button>}
+    {recovery&&<p role="status">{recovery}</p>}
+    {status==='Disconnected'&&<button type="button" onClick={()=>{setStatus('Connecting…');setRecovery('');setAttempt(attempt+1);}}>Reconnect</button>}
     {role==='host'&&<div className="chips">
       <button type="button" onClick={()=>void manage('/invitation','POST')}>New invitation</button>
       <button type="button" onClick={()=>void manage('/invitation','DELETE')}>Revoke invitation</button>
@@ -167,11 +154,11 @@ function Presence({room,port,driftMs,setInvite}:{room:Room;port:number;driftMs:n
         <button disabled={!state||pending}>Seek for everyone</button>
       </form>
     </div>}
-    <Player playable={playable_id} synchronization={{state:offset===null?null:state,offsetMs:offset??0,driftMs}}/>
+    <Player playable={playable_id} synchronization={{state:offset===null?null:state,offsetMs:offset??0,driftMs,onCorrection}}/>
   </section>;
 }
 
-export function Rooms({playable,port,driftMs}:{playable:string|null;port:number;driftMs:number}){
+export function Rooms({playable,port,driftMs}:{playable:string|null;port:number|null;driftMs:number}){
   const [rooms,setRooms]=useState<Room[]>([]);
   const [current,select]=useState<Room|null>(null);
   const [invite,setInvite]=useState('');

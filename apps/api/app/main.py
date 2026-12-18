@@ -1,10 +1,11 @@
 """Local application foundation and operational health."""
 
+import asyncio
 import json
 import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -28,6 +29,7 @@ from .ingest.routes import router_for as ingest_router_for
 from .library import router_for as library_router_for
 from .media.routes import router_for as playback_router_for
 
+from .rooms.maintenance import maintain_rooms
 from .rooms.routes import router_for as rooms_router_for
 
 logger = logging.getLogger("uvicorn.error")
@@ -79,7 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         raw_database_url = os.getenv("STREAMX_DATABASE_URL")
         db_engine = engine_for(raw_database_url) if raw_database_url else None
         app.state.database_engine = db_engine
-        app.state.database_sessions = sessionmaker(db_engine) if db_engine else None
+        factory = sessionmaker(db_engine) if db_engine else None
+        app.state.database_sessions = factory
         room_url = os.getenv("STREAMX_ROOMS_REDIS_URL")
         room_store = (
             Redis.from_url(
@@ -101,12 +104,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.room_store = room_store
         app.state.room_async_store = room_async_store
+        maintenance = (
+            asyncio.create_task(maintain_rooms(factory))
+            if factory and room_url
+            else None
+        )
         app.state.ready = True
         logger.info('{"event":"startup"}')
         try:
             yield
         finally:
             app.state.ready = False
+            if maintenance is not None:
+                maintenance.cancel()
+                with suppress(asyncio.CancelledError):
+                    await maintenance
             if room_async_store is not None:
                 await room_async_store.aclose()
             if room_store is not None:

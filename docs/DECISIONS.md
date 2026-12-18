@@ -252,3 +252,14 @@ to its original membership so an old connection cannot resume after a new
 join. Persist bounded room chat and reports in PostgreSQL. Publish only an
 invalidation through Redis and query history with the current viewer's
 permissions and preferences. Render message text without HTML interpretation.
+
+## ADR-033 · Reconnect from snapshots
+
+Recover transient room disconnects with capped, jittered backoff and a
+fresh authenticated socket. Pause the local room player during the gap and
+resume from a complete snapshot once the clock is calibrated. Never replay
+pending chat or playback commands. A connection-local delivery number lets
+clients discard duplicate and out-of-order snapshots. A sequence gap is
+repaired by the next complete snapshot, and heartbeat refresh protects
+against a missed final update. Keep the last committed timeline running
+when the host disconnects. Host authority remains with the original host.
