@@ -286,3 +286,12 @@ resource-constrained default. An encoder interruption ends its timeline.
 A new authorized broadcast uses a new URL and sequence namespace, keeping
 timestamps and segment identities separate across interruptions. HLS.js
 controls adaptive selection and the live edge. Native HLS remains a fallback.
+
+## ADR-036 · Reuse live HLS for DVR and VOD ingestion for replay
+
+Keep guide schedules separate from broadcast state. Bound DVR by both time
+and disk budget. Produce private excerpts only for explicitly opted-in
+broadcasts that reach live status and end cleanly. Require separate replay
+approval and expiring rights before handing the excerpt to the existing
+VOD validation worker. This keeps replay authorization independent of
+permission to transmit live and keeps rejected media out of public storage.

@@ -87,6 +87,48 @@ def require_admin(
     return user
 
 
+def admit_job(
+    db: Session,
+    user: User,
+    identifier: UUID,
+    playable: UUID,
+    path: Path,
+    rights: dict[str, str],
+    backend: str,
+    size: int,
+    checksum: str,
+    heights: list[int] | None = None,
+) -> MediaJob:
+    if db.get(Playable, playable) is None:
+        raise AuthError(404, "NOT_FOUND", "Playable not found.")
+    # Serialize quota admission across API processes.
+    db.execute(text("SELECT pg_advisory_xact_lock(22002)"))
+    count, reserved = db.execute(
+        select(func.count(), func.coalesce(func.sum(MediaJob.size), 0)).where(
+            MediaJob.status.in_(("queued", "running", "dead"))
+        )
+    ).one()
+    if count >= 128 or int(reserved) + size > 1024**3:
+        raise AuthError(
+            429, "JOB_QUOTA", "Staging quota reached. Retry or discard failed jobs."
+        )
+    os.replace(path, path_for(identifier))
+    job = MediaJob(
+        id=identifier,
+        actor_id=user.id,
+        playable_id=playable,
+        rights=rights,
+        backend=backend,
+        size=size,
+        sha256=checksum,
+        rendition_heights=heights,
+        available_at=now(),
+    )
+    db.add(job)
+    db.flush()
+    return job
+
+
 def router_for(origins: list[str]) -> APIRouter:
     router = APIRouter(prefix="/api/v1/admin", tags=["Administration"])
     cookies = Cookies(origins)
@@ -373,33 +415,18 @@ def router_for(origins: list[str]) -> APIRouter:
         heights: list[int] | None,
     ) -> dict[str, object]:
         user = admin(request, db, True)
-        if db.get(Playable, playable) is None:
-            raise AuthError(404, "NOT_FOUND", "Playable not found.")
-        # Serialize quota admission across API processes.
-        db.execute(text("SELECT pg_advisory_xact_lock(22002)"))
-        count, reserved = db.execute(
-            select(func.count(), func.coalesce(func.sum(MediaJob.size), 0)).where(
-                MediaJob.status.in_(("queued", "running", "dead"))
-            )
-        ).one()
-        if count >= 128 or int(reserved) + size > 1024**3:
-            raise AuthError(
-                429, "JOB_QUOTA", "Staging quota reached. Retry or discard failed jobs."
-            )
-        os.replace(path, path_for(identifier))
-        job = MediaJob(
-            id=identifier,
-            actor_id=user.id,
-            playable_id=playable,
-            rights=rights,
-            backend=backend,
-            size=size,
-            sha256=checksum,
-            rendition_heights=heights,
-            available_at=now(),
+        job = admit_job(
+            db,
+            user,
+            identifier,
+            playable,
+            path,
+            rights,
+            backend,
+            size,
+            checksum,
+            heights,
         )
-        db.add(job)
-        db.flush()
         result = job_view(job)
         audit(db, user, "queue_source", identifier)
         return result

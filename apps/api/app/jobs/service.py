@@ -1,7 +1,7 @@
 """Atomic claim, source publication and retry state for one media job."""
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from time import monotonic
 from typing import Any
 from uuid import UUID, uuid4
@@ -157,6 +157,10 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
                 if job is None or not owns(job, token):
                     return
                 job.progress = 35
+        replay_expiry = rights.pop("replay_expires_at", None)
+        expires = datetime.fromisoformat(replay_expiry) if replay_expiry else None
+        if expires is not None and expires <= now():
+            raise ValueError("Replay rights have expired")
         object_store = S3Storage() if backend == "s3" else None
         with factory.begin() as db:
             source = register_source(
@@ -167,6 +171,8 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
                 rights,
                 object_storage=object_store,
                 written_objects=written,
+                expires=expires,
+                registration_scope=job_id if expires else None,
             )
             user = db.get(User, actor, with_for_update=True) if actor else None
             job = db.get(MediaJob, job_id, with_for_update=True)

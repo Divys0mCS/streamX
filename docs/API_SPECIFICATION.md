@@ -364,3 +364,19 @@ mode and a master in adaptive mode. The master references `v0.m3u8` and
 `v1.m3u8` with numbered segments in the corresponding namespace. All
 requests use the same authenticated live delivery rules. Restarting ingest
 creates a new broadcast ID. Older broadcast URLs remain unavailable.
+
+### P4.3 Program guide and replay
+
+- Public `GET /api/v1/live/channels/{id}/guide` lists current and upcoming
+  programs on a published channel within the next 24 hours.
+- Administrators use `GET` and `POST /api/v1/admin/live/channels/{id}/programs`
+  and `DELETE /api/v1/admin/live/channels/{id}/programs/{program_id}`.
+  Send titles and start/end timestamps with explicit UTC offsets. Overlapping
+  programs on the same channel return 409. Programs may share an endpoint.
+- Broadcast scheduling accepts `archive_replay`. Administrators use
+  `GET /api/v1/admin/live/replays` to list pending excerpts and
+  `POST /api/v1/admin/live/broadcasts/{id}/replay` to approve a VOD ingestion job.
+  Approval requires a destination playable, rights attestation. Playback rights expire at the excerpt’s recorded deadline.
+  Repeating an accepted approval returns the existing job.
+- All administrative mutations require the normal session and CSRF checks.
+  DVR uses the existing authenticated media URLs. Expired segments return 404.

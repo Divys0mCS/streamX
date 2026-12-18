@@ -119,6 +119,7 @@ def register_source(
     territory: str | None = None,
     object_storage: S3Storage | None = None,
     written_objects: list[str] | None = None,
+    registration_scope: UUID | None = None,
 ) -> UUID:
     if kind not in {"local_mp4", "remote_mp4"} or not 0 <= priority <= 100:
         raise ValueError("Unsupported registration profile")
@@ -155,9 +156,12 @@ def register_source(
                 verify_demo_origin(snapshot, metadata["size"])
             with snapshot.open("rb") as stream:
                 checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-            fingerprint = hashlib.sha256(
-                f"{kind}:{reference if not object_storage else 's3-private'}:{checksum}".encode()
-            ).hexdigest()
+            source_key = (
+                f"{kind}:{reference if not object_storage else 's3-private'}:{checksum}"
+            )
+            if registration_scope is not None:
+                source_key += f":{registration_scope}"
+            fingerprint = hashlib.sha256(source_key.encode()).hexdigest()
             if (
                 db.scalar(
                     select(Playable.id)

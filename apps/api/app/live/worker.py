@@ -10,6 +10,7 @@ from contextlib import suppress
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from time import monotonic
 from secrets import compare_digest, token_urlsafe
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -25,7 +26,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from ..auth.routes import now
 from ..db.session import engine_for
 from .models import Broadcast
-from .service import MAX_OUTPUT, claim, finish, live_root, ready
+from .replay import REPLAY_AGE, archive_path, capture, reconcile
+from .service import claim, dvr_limits, finish, live_root, ready
 
 logger = logging.getLogger("streamx.live")
 MAX_DURATION = timedelta(hours=1)
@@ -154,7 +156,7 @@ def encoder(
         "-hls_time",
         "2",
         "-hls_list_size",
-        "6",
+        str(dvr_limits(adaptive)[0]),
         "-hls_delete_threshold",
         "3",
         "-hls_flags",
@@ -298,17 +300,23 @@ def supervise(
     stopping: Event,
 ) -> None:
     adaptive = os.getenv("STREAMX_LIVE_ADAPTIVE", "0") == "1"
+    _, storage_limit = dvr_limits(adaptive)
     current: UUID | None = None
     child: subprocess.Popen[bytes] | None = None
     attempts = 0
+    last_cleanup = monotonic()
     try:
         while not stopping.wait(0.4):
+            if monotonic() - last_cleanup >= 60:
+                reconcile(factory, root)
+                last_cleanup = monotonic()
             if relay.poll() is not None:
                 raise RuntimeError("RTMP relay stopped")
             if current is not None and child is not None:
                 directory = root / current.hex
                 alive = child.poll() is None
                 stamp = now()
+                keep_replay = False
                 with factory.begin() as db:
                     row = db.get(Broadcast, current, with_for_update=True)
                     if (
@@ -332,7 +340,7 @@ def supervise(
                             )
                             continue
                         published = ready(current)
-                        fault = not alive or output_size(directory) > MAX_OUTPUT
+                        fault = not alive or output_size(directory) > storage_limit
                         if stamp - row.claimed_at > MAX_DURATION:
                             finish(row, "offline")
                         elif fault:
@@ -361,8 +369,21 @@ def supervise(
                             finish(row, "failed")
                         if row.status in ("scheduled", "live"):
                             continue
+                    keep_replay = bool(
+                        row
+                        and row.status == "offline"
+                        and row.archive_requested
+                        and row.heartbeat_at
+                    )
                 terminate(child)
                 drop(current)
+                if keep_replay and capture(current, adaptive):
+                    with factory.begin() as db:
+                        archived = db.get(Broadcast, current, with_for_update=True)
+                        if archived is not None and archived.status == "offline":
+                            archived.archive_until = now() + REPLAY_AGE
+                        else:
+                            archive_path(current).unlink(missing_ok=True)
                 shutil.rmtree(directory)
                 current = None
                 child = None
@@ -432,6 +453,7 @@ def main() -> None:
                     and not folder.is_symlink()
                 ):
                     shutil.rmtree(folder)
+            reconcile(factory, root)
             with (
                 TemporaryDirectory(prefix="streamx-live-") as path,
                 HTTPServer(

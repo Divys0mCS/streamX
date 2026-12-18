@@ -42,4 +42,23 @@ class Broadcast(Identified, Timestamped, Base):
     publish_before: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archive_requested: Mapped[bool] = mapped_column(server_default=text("false"))
+    archive_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    replay_job_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("media_jobs.id", ondelete="SET NULL")
+    )
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Program(Identified, Timestamped, Base):
+    __tablename__ = "live_programs"
+    __table_args__ = (
+        CheckConstraint("starts_at < ends_at", name="ordered_interval"),
+        Index("ix_live_programs_channel_start", "channel_id", "starts_at"),
+    )
+    channel_id: Mapped[UUID] = mapped_column(
+        ForeignKey("live_channels.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -314,3 +314,12 @@ state, rights note, publish expiration, credential digest, claim time
 and worker heartbeat. A partial unique index reserves a single scheduled
 or live slot. Revocation clears the digest and closes the broadcast.
 Keys and direct publication URLs are absent from catalogue and audit data.
+
+### P4.3 Guide and replay lifecycle
+
+Migration `0014_live_guide_replay` adds `live_programs` with a channel
+foreign key, indexed start time and a positive-duration constraint.
+Schedule writes serialize on their channel row to enforce non-overlap.
+Existing broadcasts default to archive disabled. Archive expiry and the
+optional ingestion-job foreign key track retention and approval without
+storing recording contents in PostgreSQL.

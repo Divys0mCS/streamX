@@ -844,3 +844,30 @@ estimated publisher-to-playhead latency was 6.33 seconds, and viewer
 network recovery was 580 ms. Fresh relay trials encountered an intermittent
 first-publish encoder failure before any HLS became available. The measured
 run succeeded with a new broadcast and key. The cause remains unverified.
+
+## P4.3 Electronic program guide, DVR and replay
+
+Added timezone-aware schedules, a bounded live seek window and private
+replay approval through the VOD worker. PostgreSQL, Redis and FFmpeg
+integration validated archive capture, job execution, authorized MP4 range
+delivery and denial after rights expiry. Existing targeted live and HLS tests
+passed. The Chromium guide showed the active program. In the disposable
+Compose lab the RTMP broadcast stayed scheduled, blocking end-to-end DVR,
+interruption recovery and browser replay verification. No new live latency
+or resource measurements were recorded.
+
+### Phase 4 release checkpoint
+
+The release candidate is based on merged P4.2 at `7be3922`. Compose
+started healthy PostgreSQL, Redis and API services with the live and
+processing workers. The API container used the candidate source mounted
+over the existing image. Alembic upgrade, seed and drift checks passed.
+Chromium passed authentication and showed the current live program.
+RTMP publication again left the broadcast scheduled. DVR, broadcast
+restart and replay remain unverified end to end in Chromium.
+
+The npm production audit reported zero advisories. The Python audit
+could not complete because PyPI returned HTTP 503 for jmespath metadata.
+Generated live segments and staging files are ignored under the private
+local media directory. The [v0.4.0 notes](RELEASE_NOTES_0.4.0.md) carry
+forward the earlier P4.2 loopback measurements and their limits.

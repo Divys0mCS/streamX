@@ -21,7 +21,19 @@ NAME = re.compile(r"(?:live\.m3u8|v[01]\.m3u8|(?:v[01]-)?part[0-9]{1,9}\.ts)")
 KEY = re.compile(r"[A-Za-z0-9_-]{43}")
 FRESHNESS = timedelta(seconds=10)
 MAX_OUTPUT = 48 * 1024 * 1024
+MAX_WINDOW = 60
 MAX_SEGMENT = 4 * 1024 * 1024
+
+
+def dvr_limits(adaptive: bool) -> tuple[int, int]:
+    seconds = int(os.getenv("STREAMX_LIVE_DVR_SECONDS", "12"))
+    mib = int(os.getenv("STREAMX_LIVE_DVR_MIB", "48"))
+    if not 12 <= seconds <= 120 or not 8 <= mib <= 48:
+        raise ValueError("DVR limits must be 12–120 seconds and 8–48 MiB")
+    size = mib * 1024 * 1024
+    # Allow the muxer headroom for peak bitrates and the older-segment grace.
+    peak_bytes = 512 * 1024 if adaptive else 320 * 1024
+    return min(seconds // 2, size // peak_bytes - 3), size
 
 
 def digest(secret: str) -> str:
@@ -154,7 +166,7 @@ def media_window(identifier: UUID, name: str, lines: list[str]) -> dict[int, dat
             stream.close()
             window[seq] = timestamp
             timestamp = duration = None
-    if not 2 <= len(window) <= 6:
+    if not 2 <= len(window) <= MAX_WINDOW:
         raise ValueError("Invalid live window")
     return window
 

@@ -266,7 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0013_live_channels"]:
+                        if revisions == ["0014_live_guide_replay"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"
