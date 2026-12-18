@@ -275,3 +275,14 @@ broadcast over loopback with its own ephemeral credential and writes
 private HLS. Public metadata is separate from session-authorized media.
 P4.1 runs one local encoder slot and does not package adaptive live
 renditions.
+
+## ADR-035 · Bounded live HLS windows
+
+Keep live HLS on the existing protected HTTP delivery path. Use atomic
+rolling playlists, program date-time and independently decodable
+two-second segments. Provide an opt-in 240p/360p ladder from one FFmpeg
+process with a shared video cadence. Keep the single 360p profile as the
+resource-constrained default. An encoder interruption ends its timeline.
+A new authorized broadcast uses a new URL and sequence namespace, keeping
+timestamps and segment identities separate across interruptions. HLS.js
+controls adaptive selection and the live edge. Native HLS remains a fallback.

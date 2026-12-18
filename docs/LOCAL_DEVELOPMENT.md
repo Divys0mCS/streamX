@@ -615,3 +615,31 @@ already buffered by a viewer cannot be revoked. Media becomes unavailable
 if the encoder heartbeat is stale. Interrupted claimed broadcasts require
 a new schedule and key. Keep just one live worker per database and use
 container limits for untrusted media parsing.
+
+### P4.2 adaptive live playback
+
+Set `STREAMX_LIVE_ADAPTIVE=1` for the Compose live service to enable the
+aligned 240p/360p ladder. The default remains one 360p rendition. Use
+synthetic or authorized audio and video as in P4.1. Live TV shows current
+broadcast availability, a LIVE indicator near the edge, and a Go live
+control. Chromium uses the existing HLS.js dependency. Native HLS support
+depends on the device and browser.
+
+Each media playlist rolls independently through a six-segment window,
+with program date-time and strictly increasing segment numbers. Published
+broadcast IDs are immutable for one timeline. Restart ingest with a new
+credential and broadcast instead of resetting an existing playlist. The
+48 MiB output cap applies to the complete broadcast directory. Adaptive
+mode shares the same CPU, memory and PID limits and is optional on slower
+hosts. No database migration is required.
+
+For the two-viewer Chromium exercise, run the isolated `streamx-p42-test`
+Compose project with the RTMP host port at 11935 and adaptive mode enabled.
+Set `STREAMX_WEB_URL` and `STREAMX_TEST_LIVE_ROOT`, then run
+`uv run --directory apps/api python ../web/tests/live_rolling_browser.py`.
+The script creates a local test administrator and publishes synthetic media.
+
+If the initial broadcast reaches Failed before producing HLS, schedule a
+new broadcast and use its new publisher key. The local checkpoint observed
+an intermittent first-publish failure after a cold relay start. Root cause
+and production ingest reliability remain unverified.

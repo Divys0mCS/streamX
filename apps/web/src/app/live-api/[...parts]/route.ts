@@ -5,7 +5,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{parts:st
   const discovery=parts.length===1&&parts[0]==='channels';
   const media=parts.length===3&&parts[0]==='broadcasts'&&
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(parts[1])&&
-    /^(?:live\.m3u8|part[0-9]{1,9}\.ts)$/.test(parts[2]);
+    /^(?:live\.m3u8|v[01]\.m3u8|(?:v[01]-)?part[0-9]{1,9}\.ts)$/.test(parts[2]);
   if(!discovery&&!media)return new Response(null,{status:404});
   const headers=new Headers({'Cache-Control':'private, no-store'});
   try{

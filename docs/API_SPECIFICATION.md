@@ -356,3 +356,11 @@ successful RTMP publish. `DELETE /broadcasts/{id}` under the admin
 prefix revokes an unused key or terminates an active broadcast.
 All mutations require the existing Origin and CSRF checks. Scheduling
 a second active broadcast returns 409.
+
+### P4.2 live HLS variants
+
+The existing `live.m3u8` URL returns a media playlist in single-rendition
+mode and a master in adaptive mode. The master references `v0.m3u8` and
+`v1.m3u8` with numbered segments in the corresponding namespace. All
+requests use the same authenticated live delivery rules. Restarting ingest
+creates a new broadcast ID. Older broadcast URLs remain unavailable.
