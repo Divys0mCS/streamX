@@ -232,3 +232,14 @@ snapshots and on a short timer. Track each connection separately so
 closing one tab preserves any other live connection from that user.
 Use opaque, high-entropy invitation codes and persist only their hashes.
 Keep playback on its existing HTTP authorization path.
+
+## ADR-031 · Sequence-fenced room playback
+
+Persist the room timeline in PostgreSQL with an anchor position, timestamp,
+playing flag and sequence. Serialize host commands against the expected
+sequence under the room row lock. Broadcast invalidations through the
+existing room channel after commit. Members receive snapshots and can
+bootstrap from the same timeline on another API instance. The browser
+estimates the server clock over the room socket and seeks when local drift
+exceeds the configured tolerance. Explicit host buttons are the only source
+of room commands. Local player events and media requests stay independent.

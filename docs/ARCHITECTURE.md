@@ -133,3 +133,13 @@ rate counters and Pub/Sub invalidations. Instances reload authoritative
 snapshots after invalidations and check again every five seconds. Redis
 Streams processing retains its existing keys and consumer groups. Each
 socket sends directly with a deadline and bounded protocol buffers.
+
+### P3.2 room timeline
+
+Migration `0011_room_playback` adds the authoritative timeline to each
+room. The PostgreSQL room row serializes concurrent commands and Redis
+invalidates snapshots after commit. Room state resumes from the persisted
+anchor after a reconnect. API and database clocks must be synchronized.
+Playback stays in each viewer's existing HLS or MP4 session and uses a
+versioned room snapshot to correct excess drift. Audio, subtitles,
+quality selection and buffering remain local to each player.

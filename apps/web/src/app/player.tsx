@@ -2,6 +2,7 @@
 import type HlsController from 'hls.js';
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
+import {clockMs,positionAt,type Synchronization} from './rooms/sync';
 import {currentUser} from '../lib/account';
 
 type Source = 'local_mp4'|'remote_mp4'|'local_hls'|'remote_hls';
@@ -51,7 +52,7 @@ function sendProgress(tracker:Tracker,sample:Sample,keepalive=false){
     body:JSON.stringify({...sample,revision:tracker.saved.revision,write_id:crypto.randomUUID()})});
 }
 
-export function Player({playable}:{playable:string}) {
+export function Player({playable,synchronization}:{playable:string;synchronization?:Synchronization}) {
   const [session,setSession]=useState<Playback|null>(null);
   const [status,setStatus]=useState('');
   const [pending,setPending]=useState(false);
@@ -65,6 +66,8 @@ export function Player({playable}:{playable:string}) {
   const [subtitles,setSubtitles]=useState<string[]>([]);
   const [subtitle,setSubtitle]=useState(-1);
   const video=useRef<HTMLVideoElement>(null);
+  const [activationNeeded,setActivationNeeded]=useState(false);
+  const autoplayBlocked=useRef(false);
   const tracker=useRef<Tracker|null>(null);
   const requestedPosition=useRef(0);
   const [offer,setOffer]=useState<{session:Playback;position:number}|null>(null);
@@ -245,9 +248,52 @@ export function Player({playable}:{playable:string}) {
     };
   },[session]);
 
+  const roomMode=!!synchronization;
+  const roomState=synchronization?.state;
+  const offset=synchronization?.offsetMs??0;
+  const drift=synchronization?.driftMs??400;
+  useEffect(()=>{
+    const element=video.current;
+    if(!roomMode||!session||!element)return;
+    let active=true;
+    let starting=false;
+    function reconcile(){
+      if(!active||!element)return;
+      if(!roomState){element.pause();return;}
+      if(element.readyState<1||!Number.isFinite(element.duration))return;
+      if(element.playbackRate!==1)element.playbackRate=1;
+      const target=Math.min(element.duration,positionAt(roomState,clockMs()+offset));
+      if(!element.seeking&&Math.abs(element.currentTime-target)>drift/1000){
+        element.currentTime=target;
+      }
+      if(!roomState.playing||target>=element.duration){
+        if(!element.paused)element.pause();
+      }else if(element.paused&&!element.seeking&&!starting&&!autoplayBlocked.current){
+        starting=true;
+        void element.play().catch((error:unknown)=>{
+          if(active&&error instanceof DOMException&&error.name==='NotAllowedError'){
+            autoplayBlocked.current=true;
+            setActivationNeeded(true);
+          }
+        }).finally(()=>{starting=false;});
+      }
+    }
+    element.addEventListener('loadedmetadata',reconcile);
+    element.addEventListener('seeked',reconcile);
+    reconcile();
+    const timer=window.setInterval(reconcile,350);
+    return ()=>{
+      active=false;
+      window.clearInterval(timer);
+      element.removeEventListener('loadedmetadata',reconcile);
+      element.removeEventListener('seeked',reconcile);
+    };
+  },[roomMode,roomState,offset,drift,session]);
+
   async function start(){
     setPending(true);setStatus('');setSignIn(false);setFinished(false);setNext(null);setProgressMessage('');
     tracker.current=null;
+    autoplayBlocked.current=false;setActivationNeeded(false);
     try{
       if(!await currentUser()){setSignIn(true);return;}
       const csrf=await fetch('/account-api/csrf',{cache:'no-store'});
@@ -265,7 +311,7 @@ export function Player({playable}:{playable:string}) {
           const data=savedProgress(await saved.json());
           tracker.current={path,token,saved:data,busy:null,queued:null,blocked:false,started:false};
           setNext(data.next_playable_id);
-          if(data.position_ms>0){
+          if(!roomMode&&data.position_ms>0){
             setOffer({session:created,position:data.completed?0:data.position_ms});
             return;
           }
@@ -335,13 +381,19 @@ export function Player({playable}:{playable:string}) {
         if(hlsControl.current){hlsControl.current.subtitleTrack=value;setSubtitle(value);}
       }}><option value={-1}>Off</option>{subtitles.map((name,index)=>
         <option key={name} value={index}>{name}</option>)}</select></label>}
-      {session.speed&&<label>Playback speed <select defaultValue="1" onChange={event=>{
+      {roomMode&&roomState?.playing&&activationNeeded&&<button type="button" onClick={()=>{
+        const element=video.current;
+        if(element)void element.play().then(()=>{
+          autoplayBlocked.current=false;setActivationNeeded(false);
+        }).catch(()=>setActivationNeeded(true));
+      }}>Enable synchronized playback</button>}
+      {!roomMode&&session.speed&&<label>Playback speed <select defaultValue="1" onChange={event=>{
         if(video.current)video.current.playbackRate=Number(event.currentTarget.value);
       }}>
         <option value="0.75">0.75×</option><option value="1">Normal</option>
         <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
       </select></label>}
-      {finished&&next&&<Link className="button" href={'/watch/'+next}>Next episode</Link>}
+      {!roomMode&&finished&&next&&<Link className="button" href={'/watch/'+next}>Next episode</Link>}
       {session.attribution&&<p>{session.attribution}</p>}
       <button className="button" onClick={()=>void end()}>End playback session</button>
     </>:!offer&&<button className="button" disabled={pending} onClick={()=>void start()}>{pending?'Checking playback…':'Start playback'}</button>}

@@ -677,3 +677,27 @@ and Moto. Room and worker regressions used separate Redis logical
 databases and distinct names. Hosted CI now runs the room tests using
 the same separation. The desktop/mobile Chromium and build evidence
 above applies to the unchanged application code.
+
+## P3.2 synchronized watch-party playback
+
+Based on merged P3.1 at `94cbdf2` with both hosted checks green. Migration
+`0011_room_playback` persists the timestamped room timeline. Host commands
+use an expected sequence and PostgreSQL row locking. Room players
+bootstrap from snapshots, estimate server time and correct drift without
+sending local media events back as commands.
+
+Seven targeted room tests and nine MP4/HLS regressions passed with real
+PostgreSQL and Redis as applicable. Alembic migration and drift checks,
+Ruff, strict mypy, ESLint, TypeScript and the production build passed.
+Two Chromium processes on two API instances verified delayed-state
+handling, play/pause, seeking and reconnect bootstrap. Six samples after
+the seek produced median/max drift of 11/11 ms for HLS and 17/17 ms for
+MP4, with paused gaps of 28 and 4 ms respectively. These are local
+single-run measurements. Production latency, Safari and impaired-network
+buffering remain unverified.
+
+The P3.2 checkpoint reused those results and added a two-instance adaptive
+HLS run with independent 720p and 360p selections, alternate audio and
+subtitles. Six post-seek samples measured 2 ms median and 5 ms maximum
+drift, with a 26 ms paused gap. This loopback result does not establish
+production accuracy. Consolidated Phase 3 regressions remain for P3.4.

@@ -207,3 +207,55 @@ def test_room_socket_rechecks(
                     .where(Title.slug == "the-last-monsoon")
                     .values(published=True)
                 )
+
+
+def test_authoritative_commands_across_instances(
+    setup: tuple[UUID, UUID, object], rooms_redis: None
+) -> None:
+    with client() as host, client() as guest:
+        signed_in(host)
+        signed_in(guest)
+        identifier, invitation = room(host, setup[0])
+        path = f"wss://localhost{BASE}/{identifier}/socket"
+        assert (
+            guest.post(
+                BASE + "/join", headers=headers(guest), json={"invitation": invitation}
+            ).status_code
+            == 200
+        )
+
+        def command(action: str, sequence: int, **data: int) -> dict[str, object]:
+            return {
+                "version": 1,
+                "type": "playback_command",
+                "action": action,
+                "base_sequence": sequence,
+                **data,
+            }
+
+        with host.websocket_connect(path, headers=WS) as control:
+            assert control.receive_json()["playback"]["sequence"] == 0
+            control.send_json(command("seek", 0, position_ms=1900))
+            assert control.receive_json()["playback"]["position_ms"] == 1900
+            assert control.receive_json()["playback"]["sequence"] == 1
+            control.send_json(command("play", 1))
+            played = control.receive_json()
+            assert played["accepted"] and played["playback"]["playing"]
+            assert control.receive_json()["playback"]["sequence"] == 2
+            with guest.websocket_connect(path, headers=WS) as viewer:
+                assert viewer.receive_json()["playback"] == played["playback"]
+                assert control.receive_json()["type"] == "snapshot"  # guest presence
+                viewer.send_json(command("pause", 2))
+                assert viewer.receive_json()["reason"] == "forbidden"
+                control.send_json(command("play", 1))
+                assert control.receive_json()["reason"] == "stale"
+                control.send_json(command("seek", 2, position_ms=999999))
+                assert control.receive_json()["reason"] == "out_of_range"
+                control.send_json(command("pause", 2))
+                paused = control.receive_json()
+                assert paused["accepted"] and not paused["playback"]["playing"]
+                assert paused["playback"]["position_ms"] >= 1900
+                assert paused["playback"]["sequence"] == 3
+                assert viewer.receive_json()["playback"] == paused["playback"]
+        with guest.websocket_connect(path, headers=WS) as viewer:
+            assert viewer.receive_json()["playback"] == paused["playback"]
