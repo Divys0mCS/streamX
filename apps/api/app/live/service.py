@@ -5,7 +5,7 @@ import os
 import re
 import secrets
 import stat
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID
@@ -17,7 +17,7 @@ from ..auth.routes import now
 from ..media.storage import LocalStorage
 from .models import Broadcast, Channel
 
-NAME = re.compile(r"(?:live\.m3u8|part[0-9]{1,9}\.ts)")
+NAME = re.compile(r"(?:live\.m3u8|v[01]\.m3u8|(?:v[01]-)?part[0-9]{1,9}\.ts)")
 KEY = re.compile(r"[A-Za-z0-9_-]{43}")
 FRESHNESS = timedelta(seconds=10)
 MAX_OUTPUT = 48 * 1024 * 1024
@@ -112,21 +112,70 @@ def artifact(identifier: UUID, name: str) -> tuple[BinaryIO, int]:
     return file, info.st_size
 
 
+def playlist(identifier: UUID, name: str) -> list[str]:
+    file, _ = artifact(identifier, name)
+    with file:
+        return file.read(8192).decode("ascii").splitlines()
+
+
+def media_window(identifier: UUID, name: str, lines: list[str]) -> dict[int, datetime]:
+    prefix = "" if name == "live.m3u8" else name.removesuffix(".m3u8") + "-"
+    if (
+        lines[:1] != ["#EXTM3U"]
+        or "#EXT-X-TARGETDURATION:2" not in lines
+        or "#EXT-X-INDEPENDENT-SEGMENTS" not in lines
+    ):
+        raise ValueError("Invalid live header")
+    sequence = next(
+        (line[22:] for line in lines if line.startswith("#EXT-X-MEDIA-SEQUENCE:")), ""
+    )
+    if not re.fullmatch(r"[0-9]{1,9}", sequence):
+        raise ValueError("Invalid live sequence")
+    window: dict[int, datetime] = {}
+    duration = None
+    timestamp = None
+    for line in lines:
+        if line.startswith("#EXTINF:"):
+            duration = float(line[8:].split(",", 1)[0])
+        elif line.startswith("#EXT-X-PROGRAM-DATE-TIME:"):
+            timestamp = datetime.fromisoformat(line.split(":", 1)[1])
+        elif line and not line.startswith("#"):
+            seq = int(sequence) + len(window)
+            if (
+                line != f"{prefix}part{seq}.ts"
+                or duration is None
+                or not 0 < duration <= 2.1
+                or timestamp is None
+                or timestamp.tzinfo is None
+                or (window and timestamp <= window[seq - 1])
+            ):
+                raise ValueError("Invalid live segment")
+            stream, _ = artifact(identifier, line)
+            stream.close()
+            window[seq] = timestamp
+            timestamp = duration = None
+    if not 2 <= len(window) <= 6:
+        raise ValueError("Invalid live window")
+    return window
+
+
 def ready(identifier: UUID) -> bool:
     try:
-        manifest, _ = artifact(identifier, "live.m3u8")
-        with manifest:
-            lines = manifest.read(8192).decode("ascii").splitlines()
-        segments = [line for line in lines if line and not line.startswith("#")]
-        if not lines or lines[0] != "#EXTM3U" or not 2 <= len(segments) <= 6:
+        lines = playlist(identifier, "live.m3u8")
+        if lines[:1] != ["#EXTM3U"]:
             return False
-        if "#EXT-X-INDEPENDENT-SEGMENTS" not in lines:
-            return False
-        for part in segments:
-            if not part.endswith(".ts"):
+        if any(line.startswith("#EXT-X-STREAM-INF:") for line in lines):
+            if [line for line in lines if line and not line.startswith("#")] != [
+                "v0.m3u8",
+                "v1.m3u8",
+            ]:
                 return False
-            stream, _ = artifact(identifier, part)
-            stream.close()
-        return True
+            low = media_window(identifier, "v0.m3u8", playlist(identifier, "v0.m3u8"))
+            high = media_window(identifier, "v1.m3u8", playlist(identifier, "v1.m3u8"))
+            overlap = low.keys() & high.keys()
+            return bool(overlap) and all(
+                abs((low[seq] - high[seq]).total_seconds()) <= 0.05 for seq in overlap
+            )
+        return bool(media_window(identifier, "live.m3u8", lines))
     except (OSError, ValueError):
         return False

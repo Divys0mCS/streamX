@@ -114,6 +114,7 @@ services:
     environment:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
       STREAMX_LIVE_ROOT: /var/lib/streamx/live
+      STREAMX_LIVE_ADAPTIVE: ${STREAMX_LIVE_ADAPTIVE:-0}
     ports:
       - "127.0.0.1:${STREAMX_COMPOSE_RTMP_PORT:-1935}:1935"
     volumes:

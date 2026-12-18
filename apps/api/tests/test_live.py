@@ -97,3 +97,32 @@ def test_live_authorization_and_states(
             assert not claim(db, identifier, second["stream_key"])
             row.status = "failed"
         assert guest.get(PUBLIC + "/channels").json()[0]["status"] == "failed"
+
+
+def test_live_playlist_rejects_sequence_gaps_and_foreign_paths(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from uuid import uuid4
+
+    from app.live.service import ready
+
+    identifier = uuid4()
+    monkeypatch.setenv("STREAMX_LIVE_ROOT", str(tmp_path))
+    folder = tmp_path / identifier.hex
+    folder.mkdir()
+    for i in (40, 41):
+        (folder / f"part{i}.ts").write_bytes(b"synthetic")
+    manifest = folder / "live.m3u8"
+    lines = (
+        "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-INDEPENDENT-SEGMENTS\n"
+        "#EXT-X-MEDIA-SEQUENCE:40\n#EXTINF:2.000000,\n"
+        "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000+00:00\npart40.ts\n"
+        "#EXTINF:2.000000,\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:02.000+00:00\npart41.ts\n"
+    )
+    manifest.write_text(lines, encoding="ascii")
+    assert ready(identifier)
+    manifest.write_text(lines.replace("part41.ts", "part42.ts"), encoding="ascii")
+    assert not ready(identifier)
+    manifest.write_text(lines.replace("part41.ts", "../part41.ts"), encoding="ascii")
+    assert not ready(identifier)

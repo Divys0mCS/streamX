@@ -791,3 +791,56 @@ authorization, source selection and the adaptive HLS ladder. It reused
 the passing live RTMP/Chromium, single-rendition HLS, migration, Compose
 and code-quality evidence for unchanged application files. Consolidated
 Phase 4 regressions remain for P4.3.
+
+## P4.2 rolling and adaptive live HLS
+
+Started from merged P4.1 at `674af15` with both hosted checks green.
+Live packaging validates media sequences and program timestamps. The
+optional 240p/360p ladder uses aligned two-second segments. One retry is
+allowed before the first publication. An interrupted published timeline
+ends and requires a new broadcast.
+
+Five targeted PostgreSQL/HLS tests passed. Ruff, strict mypy, ESLint,
+TypeScript and the production build passed. Synthetic FFmpeg checks kept
+nine segments in single-rendition mode and 18 total in adaptive mode.
+Compose integration used the existing P4.1 API and live images with the
+updated modules mounted. Two Chromium viewers played the adaptive stream,
+refreshed rolling playlists, switched down to 240p under bandwidth
+throttling, recovered a viewer disconnect, and verified protected
+variants and segments, publisher interruption and output cleanup.
+
+The final loopback run measured 8.34 seconds from publisher launch to
+playback, approximately 6.32 seconds from publisher to playhead, and
+1.14 seconds to resume after viewer connectivity returned. The latency
+estimate subtracts the playhead from elapsed publisher time. The media
+sequence advanced from 0 to 4 during the measured check. Production
+latency and Safari remain unverified.
+
+### P4.2 resource and compatibility checkpoint
+
+Seven additional PostgreSQL tests passed for authorized VOD MP4 and
+adaptive HLS delivery. The unchanged rolling live tests, including
+publisher interruption and authenticated segment requests, apply to this
+candidate.
+
+A separate unpaced 24-second synthetic FFmpeg specimen measured these
+retained MPEG-TS bytes and encoder process resources on the Linux lab:
+
+| Profile | Segments | Retained bytes | CPU seconds | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| 360p | 9 | 2,017,804 | 2.02 | 117,232 KiB |
+| 240p + 360p | 18 | 3,043,156 | 3.32 | 117,244 KiB |
+
+These samples exclude the relay, container overhead and viewer traffic.
+They do not establish production resource needs. The loopback latency
+and recovery figures above apply to the synthetic real-time browser run.
+A restarted publisher requires a new broadcast and key.
+
+The live-edge checkpoint verified that Go live advanced a deliberately
+rewound viewer and resumed within 6.5 seconds of the seekable end. It also
+repeated publisher interruption, denied unauthenticated variant and segment
+requests, and verified output cleanup. Startup was 8.34 seconds,
+estimated publisher-to-playhead latency was 6.33 seconds, and viewer
+network recovery was 580 ms. Fresh relay trials encountered an intermittent
+first-publish encoder failure before any HLS became available. The measured
+run succeeded with a new broadcast and key. The cause remains unverified.

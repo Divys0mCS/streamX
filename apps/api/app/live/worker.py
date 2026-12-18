@@ -77,9 +77,11 @@ http {{
 """
 
 
-def encoder(port: int, identifier: UUID, access: str) -> list[str]:
+def encoder(
+    port: int, identifier: UUID, access: str, adaptive: bool = False
+) -> list[str]:
     # Phase 0.6 cadence and sliding window, with bounded transcoding instead of copying.
-    return [
+    command = [
         "ffmpeg",
         "-hide_banner",
         "-nostdin",
@@ -156,11 +158,59 @@ def encoder(port: int, identifier: UUID, access: str) -> list[str]:
         "-hls_delete_threshold",
         "3",
         "-hls_flags",
-        "delete_segments+independent_segments+temp_file+omit_endlist",
+        "delete_segments+independent_segments+temp_file+omit_endlist+program_date_time",
         "-hls_segment_filename",
         "part%d.ts",
         "live.m3u8",
     ]
+
+    if not adaptive:
+        return command
+    mapping = command.index("-map")
+    rate = command.index("-r")
+    command[mapping:rate] = [
+        "-filter_complex_threads",
+        "1",
+        "-sn",
+        "-dn",
+        "-filter_complex",
+        "[0:v]fps=24,split=2[low][high];"
+        "[low]scale=426:240:force_original_aspect_ratio=decrease,pad=426:240:(ow-iw)/2:(oh-ih)/2,setsar=1[v0];"
+        "[high]scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1[v1]",
+        "-map",
+        "[v0]",
+        "-map",
+        "0:a:0",
+        "-map",
+        "[v1]",
+        "-map",
+        "0:a:0",
+    ]
+    bitrate = command.index("-b:v")
+    command[bitrate : bitrate + 6] = [
+        "-b:v:0",
+        "320k",
+        "-maxrate:v:0",
+        "420k",
+        "-bufsize:v:0",
+        "640k",
+        "-b:v:1",
+        "750k",
+        "-maxrate:v:1",
+        "1000k",
+        "-bufsize:v:1",
+        "1500k",
+    ]
+    command[-3:] = [
+        "-master_pl_name",
+        "live.m3u8",
+        "-var_stream_map",
+        "v:0,a:0 v:1,a:1",
+        "-hls_segment_filename",
+        "v%v-part%d.ts",
+        "v%v.m3u8",
+    ]
+    return command
 
 
 def notifier(
@@ -247,8 +297,10 @@ def supervise(
     relay: subprocess.Popen[bytes],
     stopping: Event,
 ) -> None:
+    adaptive = os.getenv("STREAMX_LIVE_ADAPTIVE", "0") == "1"
     current: UUID | None = None
     child: subprocess.Popen[bytes] | None = None
+    attempts = 0
     try:
         while not stopping.wait(0.4):
             if relay.poll() is not None:
@@ -264,6 +316,21 @@ def supervise(
                         and row.status in ("scheduled", "live")
                         and row.claimed_at
                     ):
+                        if (
+                            not alive
+                            and row.status == "scheduled"
+                            and attempts == 1
+                            and stamp - row.claimed_at < STARTUP
+                        ):
+                            # The relay may not have both tracks at the first pull.
+                            # No media was served yet, so a fresh HLS sequence is safe.
+                            shutil.rmtree(directory)
+                            directory.mkdir(mode=0o700)
+                            attempts += 1
+                            child = spawn(
+                                encoder(port, current, access, adaptive), directory
+                            )
+                            continue
                         published = ready(current)
                         fault = not alive or output_size(directory) > MAX_OUTPUT
                         if stamp - row.claimed_at > MAX_DURATION:
@@ -278,7 +345,9 @@ def supervise(
                         elif published:
                             age = (
                                 stamp.timestamp()
-                                - (directory / "live.m3u8").stat().st_mtime
+                                - (directory / ("v0.m3u8" if adaptive else "live.m3u8"))
+                                .stat()
+                                .st_mtime
                             )
                             if age >= INPUT_IDLE:
                                 finish(row, "failed")
@@ -312,7 +381,8 @@ def supervise(
                 current = row.id
                 folder = root / current.hex
                 folder.mkdir(mode=0o700)
-                child = spawn(encoder(port, current, access), folder)
+                attempts = 1
+                child = spawn(encoder(port, current, access, adaptive), folder)
     finally:
         if child is not None:
             terminate(child)

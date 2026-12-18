@@ -189,3 +189,20 @@ worker encodes a fixed H.264/AAC profile and writes an atomic sliding HLS
 window. The API mounts the output read-only and authorizes every playlist
 and segment request with the existing login session. VOD delivery and
 watch-party control remain independent.
+
+### P4.2 rolling live HLS
+
+The worker validates each published media playlist and checks overlapping
+variant sequences and program times before marking adaptive output live.
+The API applies the existing login and live authorization check to the
+master, variant playlists and segments. Variant media stays under the
+broadcast's private output directory. FFmpeg retains a six-segment
+playlist plus up to three older segments per rendition. The worker
+enforces the shared output cap and removes the directory when the
+broadcast stops.
+
+Live TV polls channel availability and tears down the player when its
+broadcast becomes unavailable. For temporary viewer failures, HLS.js
+retries with a bounded backoff and can seek back near the live edge.
+The timeline is local to each broadcast ID. A publisher that loses its
+connection needs a fresh schedule and key.
