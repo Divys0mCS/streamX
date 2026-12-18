@@ -11,16 +11,17 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 
 from app.auth.routes import now
-from app.jobs import renditions, transcode, worker
+from app.db.models import Title
+from app.jobs import hls_package, renditions, transcode, worker
 from app.jobs.models import MediaJob, RenditionSet
 from app.jobs.staging import path_for
 from app.media.register import playable_for
 from app.media.s3 import S3Storage
 from test_database import engine, seeded
-from test_identity import client, connect, headers
+from test_identity import client, connect, headers, login, register
 from test_ingest import ADMIN, admin_login
 from test_media_jobs import staged, state, transport
 
@@ -158,7 +159,7 @@ def test_private_aligned_ladder(
         assert batch.status == "ready" and not path_for(job_id).exists()
         for row in rows:
             assert transcode.fingerprint(folder / row["name"]) == row["sha256"]
-        assert len(list(folder.iterdir())) == 4
+        assert len(list(folder.iterdir())) == 5
         assert (folder / "thumbnail.jpg").read_bytes().startswith(b"\xff\xd8")
         playback = operator.post(
             "/api/v1/playback/sessions",
@@ -169,9 +170,56 @@ def test_private_aligned_ladder(
             playback.status_code == 201
             and playback.json()["source_type"] == "local_mp4"
         )
+        assert playback.json()["player"] == "adaptive_hls"
+        base = f"/api/v1/playback/sessions/{playback.json()['id']}"
+        master_url = base + "/abr/master.m3u8"
+        master = operator.get(master_url)
+        assert master.status_code == 200
+        assert master.headers["content-type"] == "application/vnd.apple.mpegurl"
+        assert "no-store" in master.headers["cache-control"]
+        assert 'LANGUAGE="es"' in master.text and "TYPE=SUBTITLES" in master.text
+        assert manifest["hls"]["segments"] == 3
+        assert guest.get(master_url).status_code == 401
+        assert register(guest, "abr-viewer@example.com") == 202
+        assert login(guest, "abr-viewer@example.com") == 200
+        assert guest.get(master_url).status_code == 404
+        for name in manifest["hls"]["objects"]:
+            response = operator.get(base + "/abr/" + name)
+            assert response.status_code == 200
+            assert response.content == (folder / "hls" / name).read_bytes()
+        fragment = base + "/abr/v720-0001.m4s"
+        response = operator.get(fragment, headers={"Range": "bytes=0-15"})
+        assert response.status_code == 206
+        assert response.content == (folder / "hls" / "v720-0001.m4s").read_bytes()[:16]
+        assert operator.head(fragment).status_code == 200
+        assert operator.get(base + "/abr/v1080-0000.m4s").status_code == 404
+        assert (
+            operator.get(base + "/media", headers={"Range": "bytes=0-15"}).status_code
+            == 206
+        )
+        renewal = operator.post(base + "/renew", headers=headers(operator))
+        assert renewal.status_code == 200
+        assert renewal.json()["reference"] == playback.json()["reference"]
+        with transport.factory.begin() as db:
+            db.execute(
+                update(Title)
+                .where(Title.slug == "the-last-monsoon")
+                .values(published=False)
+            )
+        assert operator.get(fragment).status_code == 404
+        with transport.factory.begin() as db:
+            db.execute(
+                update(Title)
+                .where(Title.slug == "the-last-monsoon")
+                .values(published=True)
+            )
+        assert operator.delete(base, headers=headers(operator)).status_code == 204
+        assert operator.get(master_url).status_code == 404
         print(
             "720p synthetic ladder: output bytes",
             sum(row["size"] for row in rows),
+            "HLS bytes",
+            sum(manifest["hls"]["objects"].values()),
             "elapsed seconds",
             round(elapsed, 2),
         )
@@ -201,6 +249,8 @@ def test_s3_1080p_rendition(
     transport: worker.Worker,
     specimens: dict[int, Path],
     monkeypatch: pytest.MonkeyPatch,
+    seeded: Engine,
+    connect: None,
 ) -> None:
     endpoint = os.getenv("STREAMX_TEST_S3_ENDPOINT")
     if not endpoint:
@@ -226,7 +276,24 @@ def test_s3_1080p_rendition(
         assert any(
             row["Key"] == key and row["Size"] == output["size"] for row in objects
         )
-        assert len(objects) == 3
+        assert len(objects) == 3 + len(batch.manifest["hls"]["objects"])
+        with transport.factory() as db:
+            playable = playable_for(db, "ember-line")
+        with client() as operator:
+            admin_login(operator, seeded)
+            playback = operator.post(
+                "/api/v1/playback/sessions",
+                headers=headers(operator),
+                json={"playable_id": str(playable)},
+            )
+            assert playback.status_code == 201
+            base = f"/api/v1/playback/sessions/{playback.json()['id']}/abr/"
+            master = operator.get(base + "master.m3u8")
+            assert master.status_code == 200 and "RESOLUTION=1920x1080" in master.text
+            fragment = operator.get(
+                base + "v1080-0000.m4s", headers={"Range": "bytes=0-15"}
+            )
+            assert fragment.status_code == 206 and len(fragment.content) == 16
         orphan = uuid4()
         name = f"{orphan.hex}/thumbnail.jpg"
         store.put(
@@ -234,6 +301,24 @@ def test_s3_1080p_rendition(
             specimens[360],
             transcode.fingerprint(specimens[360]),
             area="renditions",
+        )
+        sample = specimens[360]
+        store.put(
+            f"{orphan.hex}/v360-init.mp4",
+            sample,
+            transcode.fingerprint(sample),
+            area="adaptive",
+        )
+        master = store.deliver(
+            f"{batch.id.hex}/master.m3u8",
+            None,
+            True,
+            area="adaptive",
+            expected_size=batch.manifest["hls"]["objects"]["master.m3u8"],
+        )
+        assert (
+            master.status_code == 200
+            and master.headers["content-type"] == "application/vnd.apple.mpegurl"
         )
         with transport.factory.begin() as db:
             db.add(
@@ -257,21 +342,25 @@ def test_s3_1080p_rendition(
         store.call("delete_bucket", Bucket=store.bucket)
 
 
+@pytest.mark.parametrize("packaging", [False, True])
 def test_cancel_kills_active_encoder(
     transport: worker.Worker,
     specimens: dict[int, Path],
     monkeypatch: pytest.MonkeyPatch,
     seeded: Engine,
     connect: None,
+    packaging: bool,
 ) -> None:
     job_id = queue(transport, specimens[360], "crimson-metro", [360])
+    command = hls_package if packaging else transcode
+    flag = "-hls_time" if packaging else "libx264"
     original = transcode.run
     with client() as operator:
         admin_login(operator, seeded)
         auth = headers(operator)
 
         def run(args: list[str], deadline: float, check: Callable[[], None]) -> bytes:
-            if args[0] != "ffmpeg" or "libx264" not in args:
+            if args[0] != "ffmpeg" or flag not in args:
                 return original(args, deadline, check)
             polls = 0
 
@@ -290,7 +379,7 @@ def test_cancel_kills_active_encoder(
                 args[:index] + ["-re"] + args[index:], deadline, cancel_during_encode
             )
 
-        monkeypatch.setattr(transcode, "run", run)
+        monkeypatch.setattr(command, "run", run)
         transport.once()
     assert state(transport, job_id) == ("cancelled", 1, None)
     with transport.factory() as db:
@@ -310,7 +399,8 @@ def test_failed_output_is_removed_and_retry_succeeds(
 
     def fail(path: Path) -> str:
         assert path.exists()
-        assert path.name == "360p.mp4"
+        if path.parent.name != "hls":
+            return fingerprint(path)
         raise OSError("simulated storage read failure")
 
     monkeypatch.setattr(renditions, "fingerprint", fail)

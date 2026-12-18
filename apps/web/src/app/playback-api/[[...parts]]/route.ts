@@ -12,8 +12,11 @@ async function proxy(request:NextRequest,context:Context):Promise<Response> {
   const renew=method==='POST'&&parts.length===2&&id.test(parts[0])&&parts[1]==='renew';
   const hls=parts.length===3&&id.test(parts[0])&&parts[1]==='hls'
     && /^(index\.m3u8|part[0-9]{4}\.ts)$/.test(parts[2])&&['GET','HEAD'].includes(method);
+  const abr=parts.length===3&&id.test(parts[0])&&parts[1]==='abr'
+    && /^(?:master\.m3u8|(?:v(?:360|480|720|1080)|[as][0-7])\.m3u8|(?:v(?:360|480|720|1080)|a[0-7])-(?:init\.mp4|[0-9]{4}\.m4s)|s[0-7]\.vtt)$/.test(parts[2])
+    &&['GET','HEAD'].includes(method);
   const progress=parts.length===2&&id.test(parts[0])&&parts[1]==='progress'&&['GET','PUT'].includes(method);
-  if(!create&&!session&&!media&&!renew&&!hls&&!progress) return new Response(null,{status:404});
+  if(!create&&!session&&!media&&!renew&&!hls&&!abr&&!progress) return new Response(null,{status:404});
   const headers=new Headers();
   for(const field of ['cookie','origin','x-csrf-token','content-type','range']){
     const value=request.headers.get(field);

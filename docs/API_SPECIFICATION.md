@@ -239,3 +239,20 @@ P2.3 accepts `transcode=true` on admin uploads. Job status reports the
 requested heights and, after validation, private rendition dimensions,
 target bitrate, duration, size, checksums, keyframe timestamps, track counts,
 and thumbnail metadata. The status response carries no private object URL.
+
+### Adaptive HLS
+
+For a selected private MP4 source with a ready P2.4 package, playback
+descriptors report `player: "adaptive_hls"` and a reference ending in
+`/abr/master.m3u8`. The `source_type` still identifies the registered
+provenance source. Quality, alternate audio and subtitle capabilities reflect
+the verified package. Browser support determines which controls are shown.
+
+`GET` and `HEAD /api/v1/playback/sessions/{id}/abr/{name}` serve registered
+master, variant, audio and subtitle playlists, initialization objects,
+fragments and WebVTT. References are relative and flat. Each request checks
+session ownership, expiration, revocation, publication, source eligibility
+and package membership. Responses are private and non-cacheable. GET and HEAD
+support full or single-range responses (200, 206, 416). Anonymous requests
+return 401. Ineligible sessions and unknown objects return 404.
+The existing MP4 and single-rendition routes remain available.

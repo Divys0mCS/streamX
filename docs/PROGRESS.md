@@ -618,3 +618,39 @@ RSS for the final rendition suite was about 251 MiB.
 The timing and memory figures describe the synthetic lab only. S3 verification
 used Moto. A production S3 service and long-form workload remain unverified.
 The private renditions have no HLS manifest or player switching in P2.3.
+
+## P2.4 adaptive HLS
+
+Started from merged P2.3 at `81a1117` with both hosted checks green.
+Opted-in uploads now publish aligned private fMP4 HLS alongside their
+validated MP4 renditions. Migration `0009_adaptive_playback` pins the ready
+package to a playback session. The admin dashboard reports packaging
+results and the player exposes verified adaptive quality and track choices.
+
+Targeted PostgreSQL, Redis and FFmpeg validation covered rendition jobs,
+protected HLS, library progress, cancellation and failed-output cleanup.
+Sixteen distinct tests passed across the targeted runs. Migration
+upgrade, downgrade, re-upgrade and schema drift checks passed. S3
+delivery and cleanup used Moto. Strict mypy, Ruff, ESLint, TypeScript and
+the Next.js production build passed.
+
+For a 4.25-second synthetic specimen, the 360p, 480p and 720p variants
+produced three aligned segments each and 2,842,376 HLS bytes. The full
+worker job took 6.27 seconds. Chromium started a 40-second synthetic
+specimen in about 1.15 seconds, manually switched from 720p to 480p,
+returned to 720p in Auto and downshifted at 100,000 bytes/s. Playback
+resumed after seeking in 5.45 seconds under that throttle. These are
+single local observations. Native Safari, production S3 and the full
+checkpoint suite remain unverified.
+
+A follow-up Chromium run with English and Spanish AAC tracks and an
+English caption verified alternate audio selection and loaded WebVTT
+cues. It recorded 87 HLS responses, 0.76 seconds to start and 3.54
+seconds to resume after the throttled seek.
+
+Phase 2 release checkpoint passed the consolidated API suite with real
+PostgreSQL, Redis and FFmpeg and Moto for S3 (95 passed). Chromium
+authentication, MP4 and HLS resume, private viewing history, and
+completion passed. The adaptive Chromium and production build evidence
+above applies to the unchanged implementation. See the
+[v0.2.0 release notes](RELEASE_NOTES_0.2.0.md) for upgrade and compatibility details.

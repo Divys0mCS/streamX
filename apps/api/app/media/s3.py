@@ -13,6 +13,7 @@ from fastapi import Response
 from starlette.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
+from .adaptive import OBJECT, content_type
 from .storage import CHUNK, KEY, MAX_SIZE, byte_range
 
 
@@ -83,6 +84,11 @@ class S3Storage:
 
     @staticmethod
     def key(name: str, area: str) -> str:
+        if area == "adaptive":
+            token, _, item = name.partition("/")
+            if re.fullmatch(r"[a-f0-9]{32}", token) and OBJECT.fullmatch(item):
+                return f"streamx/renditions/{token}/hls/{item}"
+            raise ValueError("Invalid adaptive object key")
         if area == "renditions" and re.fullmatch(
             r"[a-f0-9]{32}/(?:(?:360|480|720|1080)p\.mp4|thumbnail\.jpg)", name
         ):
@@ -104,7 +110,9 @@ class S3Storage:
                 Key=self.key(name, area),
                 Body=body,
                 ContentLength=size,
-                ContentType="image/jpeg" if name.endswith(".jpg") else "video/mp4",
+                ContentType=content_type(name.rsplit("/", 1)[-1])
+                if area == "adaptive"
+                else ("image/jpeg" if name.endswith(".jpg") else "video/mp4"),
                 IfNoneMatch="*",
                 ChecksumSHA256=base64.b64encode(bytes.fromhex(checksum)).decode(),
             )
@@ -112,17 +120,63 @@ class S3Storage:
     def delete(self, name: str, *, area: str = "packaged") -> None:
         self.call("delete_object", Bucket=self.bucket, Key=self.key(name, area))
 
-    def size(self, name: str) -> int:
-        result = self.call(
-            "head_object", Bucket=self.bucket, Key=self.key(name, "packaged")
+    def discard_adaptive(self, token: str) -> None:
+        prefix = self.key(f"{token}/master.m3u8", "adaptive").removesuffix(
+            "master.m3u8"
         )
+        for _ in range(8):
+            response = self.call(
+                "list_objects_v2", Bucket=self.bucket, Prefix=prefix, MaxKeys=500
+            )
+            keys = response.get("Contents", [])
+            if not keys:
+                return
+            if any(
+                not entry["Key"].startswith(prefix)
+                or not OBJECT.fullmatch(entry["Key"][len(prefix) :])
+                for entry in keys
+            ):
+                raise StorageError("Unexpected adaptive object key")
+            deleted = self.call(
+                "delete_objects",
+                Bucket=self.bucket,
+                Delete={
+                    "Objects": [{"Key": entry["Key"]} for entry in keys],
+                    "Quiet": True,
+                },
+            )
+            if deleted.get("Errors"):
+                raise StorageError("Could not delete adaptive objects")
+            if not response.get("IsTruncated"):
+                return
+        raise StorageError("Adaptive cleanup page limit exceeded")
+
+    def size(self, name: str, *, area: str = "packaged") -> int:
+        result = self.call("head_object", Bucket=self.bucket, Key=self.key(name, area))
         size = int(result["ContentLength"])
         if not 0 < size <= MAX_SIZE:
             raise ValueError("Invalid private object size")
         return size
 
-    def deliver(self, name: str, header: str | None, head: bool) -> Response:
-        size = self.size(name)
+    def deliver(
+        self,
+        name: str,
+        header: str | None,
+        head: bool,
+        *,
+        area: str = "packaged",
+        expected_size: int | None = None,
+    ) -> Response:
+        size = (
+            self.size(name, area=area)
+            if expected_size is None or head
+            else expected_size
+        )
+        if expected_size is not None and size != expected_size:
+            raise StorageError("Private object size changed")
+        mime = (
+            content_type(name.rsplit("/", 1)[-1]) if area == "adaptive" else "video/mp4"
+        )
         headers = {
             "Accept-Ranges": "bytes",
             "Cache-Control": "private, no-store",
@@ -141,10 +195,10 @@ class S3Storage:
             headers["Content-Range"] = f"bytes {start}-{end}/{size}"
         status = 206 if span else 200
         if head:
-            return Response(status_code=status, headers=headers, media_type="video/mp4")
+            return Response(status_code=status, headers=headers, media_type=mime)
         args = {"Range": f"bytes={start}-{end}"} if span else {}
         result = self.call(
-            "get_object", Bucket=self.bucket, Key=self.key(name, "packaged"), **args
+            "get_object", Bucket=self.bucket, Key=self.key(name, area), **args
         )
         stream = result["Body"]
         if result["ContentLength"] != length or (
@@ -152,19 +206,19 @@ class S3Storage:
         ):
             stream.close()
             raise OSError("Object response disagrees with the requested span")
-        return ObjectResponse(stream, length, status, headers)
+        return ObjectResponse(stream, length, status, headers, mime)
 
 
 class ObjectResponse(StreamingResponse):
     def __init__(
-        self, stream: Any, length: int, status: int, headers: dict[str, str]
+        self, stream: Any, length: int, status: int, headers: dict[str, str], mime: str
     ) -> None:
         self.stream = stream
         super().__init__(
             self.chunks(length),
             status_code=status,
             headers=headers,
-            media_type="video/mp4",
+            media_type=mime,
         )
 
     def chunks(self, remaining: int) -> Iterator[bytes]:

@@ -103,3 +103,19 @@ The API stages bounded uploads in temporary local files, reuses FFprobe and
 decode validation, and publishes a protected MP4 source only after validation.
 Private S3-compatible storage is optional for validated MP4 objects. Protected
 range requests still pass through the login, playback and rights checks.
+
+### P2.4 adaptive on-demand delivery
+
+An opted-in ingest job validates the aligned P2.3 MP4 renditions, then
+remuxes them into a single HLS master, variant playlists and two-second
+fragmented MP4 segments. Alternate AAC and supported text subtitles use
+their own playlists. Files live in an attempt-specific local directory or
+private S3 prefix. PostgreSQL makes the package discoverable when the current
+worker lease commits the ready rendition set, source and job together.
+Interrupted attempts remain private and are eligible for cleanup.
+
+New playback sessions can pin a ready package for the selected authorized
+source. The browser requests every object through the existing authenticated
+same-origin path. Renewal preserves the package and URL. HLS.js drives
+adaptive selection and optional manual controls. Native HLS handles
+selection on browsers without supported Media Source Extensions.

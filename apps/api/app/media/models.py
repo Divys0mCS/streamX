@@ -93,4 +93,7 @@ class PlaybackSession(Identified, Timestamped, Base):
         ForeignKey("media_sources.id", ondelete="RESTRICT")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    rendition_set_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("rendition_sets.id", ondelete="RESTRICT")
+    )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

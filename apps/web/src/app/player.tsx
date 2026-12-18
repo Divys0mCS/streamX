@@ -1,10 +1,11 @@
 'use client';
+import type HlsController from 'hls.js';
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {currentUser} from '../lib/account';
 
 type Source = 'local_mp4'|'remote_mp4'|'local_hls'|'remote_hls';
-type Playback = {id:string;source_type:Source;expires_at:string;reference:string;attribution:string;speed:boolean;events:boolean};
+type Playback = {id:string;source_type:Source;expires_at:string;reference:string;attribution:string;speed:boolean;events:boolean;adaptive:boolean};
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels:Record<Source,string>={
   local_mp4:'Protected local MP4',remote_mp4:'Authorized remote MP4',
@@ -18,13 +19,14 @@ function descriptor(value:unknown):Playback {
   if(typeof x.id!=='string'||!uuid.test(x.id)||typeof x.expires_at!=='string'||!Number.isFinite(Date.parse(x.expires_at))||
     typeof x.attribution!=='string'||typeof x.reference!=='string'||
     (kind!=='local_mp4'&&kind!=='remote_mp4'&&kind!=='local_hls'&&kind!=='remote_hls')) throw new Error('Invalid playback response');
+  const adaptive=x.player==='adaptive_hls'&&kind==='local_mp4';
   const hls=kind.endsWith('_hls');
   const expected=kind.startsWith('local_')
-    ?'/playback-api/'+x.id+(hls?'/hls/index.m3u8':'/media')
+    ?'/playback-api/'+x.id+(adaptive?'/abr/master.m3u8':hls?'/hls/index.m3u8':'/media')
     :'http://127.0.0.1:8175/'+(hls?'signal-hls/index.m3u8':'signal-demo.mp4');
-  if(x.reference!==expected||x.player!==(hls?'hls':'native_mp4')) throw new Error('Unsupported playback source');
+  if(x.reference!==expected||x.player!==(adaptive?'adaptive_hls':hls?'hls':'native_mp4')) throw new Error('Unsupported playback source');
   const capabilities=x.capabilities as {speed?:unknown;events?:unknown}|undefined;
-  return {id:x.id,source_type:kind,expires_at:x.expires_at,reference:x.reference,attribution:x.attribution,speed:capabilities?.speed===true,events:capabilities?.events===true};
+  return {adaptive,id:x.id,source_type:kind,expires_at:x.expires_at,reference:x.reference,attribution:x.attribution,speed:capabilities?.speed===true,events:capabilities?.events===true};
 }
 
 type SavedProgress={revision:string|null;position_ms:number;duration_ms:number;completed:boolean;next_playable_id:string|null};
@@ -54,6 +56,14 @@ export function Player({playable}:{playable:string}) {
   const [status,setStatus]=useState('');
   const [pending,setPending]=useState(false);
   const [signIn,setSignIn]=useState(false);
+  const hlsControl=useRef<HlsController|null>(null);
+  const [qualities,setQualities]=useState<number[]>([]);
+  const [quality,setQuality]=useState(-1);
+  const [playingQuality,setPlayingQuality]=useState(0);
+  const [audioTracks,setAudioTracks]=useState<string[]>([]);
+  const [audio,setAudio]=useState(0);
+  const [subtitles,setSubtitles]=useState<string[]>([]);
+  const [subtitle,setSubtitle]=useState(-1);
   const video=useRef<HTMLVideoElement>(null);
   const tracker=useRef<Tracker|null>(null);
   const requestedPosition=useRef(0);
@@ -103,6 +113,8 @@ export function Player({playable}:{playable:string}) {
     requestedPosition.current=position;
     setOffer(null);
     setStatus('Loading media…');
+    setQualities([]);setQuality(-1);setPlayingQuality(0);
+    setAudioTracks([]);setAudio(0);setSubtitles([]);setSubtitle(-1);
     setSession(value);
   }
 
@@ -180,18 +192,28 @@ export function Player({playable}:{playable:string}) {
     let destroy:(()=>void)|undefined;
     let retry:number|undefined;
     async function attach(){
-      if(!current.source_type.endsWith('_hls')||element!.canPlayType('application/vnd.apple.mpegurl')){
+      const nativeHls=element!.canPlayType('application/vnd.apple.mpegurl');
+      if(!current.adaptive&&(!current.source_type.endsWith('_hls')||nativeHls)){
         element!.src=current.reference;
         return;
       }
       const {default:Hls}=await import('hls.js');
       if(!active)return;
       if(!Hls.isSupported()){
+        if(nativeHls){element!.src=current.reference;return;}
         setStatus('This browser does not support HLS playback.');
         return;
       }
       const hls=new Hls({enableWorker:false, maxBufferLength:20, backBufferLength:30});
-      destroy=()=>hls.destroy();
+      hlsControl.current=hls;
+      destroy=()=>{hlsControl.current=null;hls.destroy();};
+      if(current.adaptive){
+        hls.on(Hls.Events.MANIFEST_PARSED,(_,data)=>setQualities(data.levels.map(level=>level.height)));
+        hls.on(Hls.Events.LEVEL_SWITCHED,(_,data)=>setPlayingQuality(hls.levels[data.level]?.height??0));
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,(_,data)=>setAudioTracks(data.audioTracks.map(track=>track.name)));
+        hls.on(Hls.Events.AUDIO_TRACK_SWITCHED,(_,data)=>setAudio(data.id));
+        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,(_,data)=>setSubtitles(data.subtitleTracks.map(track=>track.name)));
+      }
       let networkRetry=false;
       let mediaRetry=false;
       hls.on(Hls.Events.ERROR,(_,error)=>{
@@ -277,8 +299,8 @@ export function Player({playable}:{playable:string}) {
       {offer.position>0&&<button className="button" onClick={()=>open(offer.session,offer.position)}>Resume</button>}
       <button className="button" onClick={()=>open(offer.session,0)}>Start Over</button>
     </div>}
-    {session?<><p>{labels[session.source_type]}</p>
-      <video key={session.id} ref={video} aria-label={session.source_type.endsWith('_hls')?'HLS player':'MP4 player'}
+    {session?<><p>{session.adaptive?'Protected adaptive HLS':labels[session.source_type]}</p>
+      <video key={session.id} ref={video} aria-label={session.adaptive||session.source_type.endsWith('_hls')?'HLS player':'MP4 player'}
         controls playsInline preload="metadata"
         crossOrigin={session.source_type.startsWith('remote_')?'anonymous':undefined}
         onLoadedMetadata={event=>{
@@ -298,6 +320,21 @@ export function Player({playable}:{playable:string}) {
         onEnded={()=>{setFinished(true);void save(true);}}
         onWaiting={()=>setStatus('Buffering…')}
         onError={()=>setStatus('Media could not be played. The source may be unavailable.')}/>
+      {qualities.length>1&&<label>Quality <select value={quality} onChange={event=>{
+        const value=Number(event.currentTarget.value);
+        if(hlsControl.current){hlsControl.current.nextLevel=value;setQuality(value);}
+      }}><option value={-1}>Auto</option>{qualities.map((height,index)=>
+        <option key={height} value={index}>{height}p</option>)}</select></label>}
+      {playingQuality>0&&<p>Playing quality {playingQuality}p</p>}
+      {audioTracks.length>1&&<label>Audio <select value={audio} onChange={event=>{
+        const value=Number(event.currentTarget.value);
+        if(hlsControl.current){hlsControl.current.audioTrack=value;setAudio(value);}
+      }}>{audioTracks.map((name,index)=><option key={name} value={index}>{name}</option>)}</select></label>}
+      {subtitles.length>0&&<label>Subtitles <select value={subtitle} onChange={event=>{
+        const value=Number(event.currentTarget.value);
+        if(hlsControl.current){hlsControl.current.subtitleTrack=value;setSubtitle(value);}
+      }}><option value={-1}>Off</option>{subtitles.map((name,index)=>
+        <option key={name} value={index}>{name}</option>)}</select></label>}
       {session.speed&&<label>Playback speed <select defaultValue="1" onChange={event=>{
         if(video.current)video.current.playbackRate=Number(event.currentTarget.value);
       }}>

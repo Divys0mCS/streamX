@@ -209,3 +209,17 @@ Reserve an attempt namespace in PostgreSQL before creating any output.
 Only expose its validation summary after the source and job commit with
 a current lease. Sweep abandoned attempt namespaces after their grace
 period. Playback continues to reference the existing source.
+
+## ADR-029 · Publish adaptive HLS with the rendition attempt
+
+Remux validated aligned MP4 renditions to fragmented MP4 HLS within their
+existing attempt journal. Store every object privately and commit package
+readiness with the source and job under the current lease. Cleanup covers
+abandoned local directories and S3 prefixes. Bind each new adaptive
+playback session to one ready rendition set in migration 0009. Keep
+playlist references relative so the existing same-origin session boundary
+applies to every dependency and renewal retains the current media timeline.
+Existing rendition sets are packaged when the authorized source specimen
+is submitted again with transcoding enabled. Native HLS controls are
+browser-dependent. Existing remote MP4 and single-rendition HLS remain
+provider-direct.
