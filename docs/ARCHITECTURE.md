@@ -143,3 +143,13 @@ anchor after a reconnect. API and database clocks must be synchronized.
 Playback stays in each viewer's existing HLS or MP4 session and uses a
 versioned room snapshot to correct excess drift. Audio, subtitles,
 quality selection and buffering remain local to each player.
+
+### P3.3 private room collaboration
+
+PostgreSQL stores invitations, membership removals, messages, reports and
+chat preferences. Redis carries room invalidations and bounded per-account
+send counters. Chat text is delivered by an authenticated, member-scoped
+history read after the socket signals a revision. Each history read applies
+mute and block rules. Host review can surface reported messages for
+moderation. Current membership access IDs fence sockets across removal
+and re-authorization. Playback sequence and authorization remain separate.

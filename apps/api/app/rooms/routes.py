@@ -4,13 +4,15 @@ import asyncio
 from collections import Counter, deque
 from contextlib import suppress
 from time import monotonic, time
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import (
     APIRouter,
     Depends,
     Request,
+    Query,
+    Path,
     Response,
     WebSocket,
     WebSocketDisconnect,
@@ -24,11 +26,18 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Message
 
-from ..auth.routes import resolve, unauthorized
+from ..auth.routes import now, resolve, unauthorized
 from ..auth.security import TOKEN, AuthError, Cookies, csrf_for
 from ..db.session import request_session
-from . import service
+from . import chat, service
+from .models import Membership, Report, Room
 from .protocol import (
+    ChatPage,
+    ChatPreference,
+    ChatResult,
+    ChatSend,
+    Invite,
+    ReportMessage,
     Command,
     Create,
     Created,
@@ -132,6 +141,115 @@ def router_for(origins: list[str]) -> APIRouter:
     def close(room_id: UUID, request: Request, db: Db) -> Response:
         return depart(request, db, room_id, True)
 
+    def token(request: Request) -> str:
+        raw = cookies.cookie(request, cookies.session)
+        if raw is None:
+            raise unauthorized()
+        return raw
+
+    def write_room(
+        request: Request, db: Session, room_id: UUID
+    ) -> tuple[Room, UUID, Redis]:
+        raw = token(request)
+        cookies.validate(request, csrf_for(raw))
+        room, member = service.membership(db, raw, room_id, lock=True)
+        return room, member.user_id, store_for(request, member.user_id)
+
+    @router.post("/{room_id}/invitation")
+    def rotate(room_id: UUID, request: Request, db: Db) -> Invite:
+        room, user, _ = write_room(request, db, room_id)
+        chat.host_only(room, user)
+        result = service.issue(room)
+        db.commit()
+        return result
+
+    @router.delete("/{room_id}/invitation", status_code=204)
+    def revoke(room_id: UUID, request: Request, db: Db) -> Response:
+        room, user, _ = write_room(request, db, room_id)
+        chat.host_only(room, user)
+        room.invitation_expires_at = None
+        db.commit()
+        return Response(status_code=204)
+
+    @router.post("/{room_id}/members/{target}/preference", status_code=204)
+    def preference(
+        room_id: UUID, target: UUID, body: ChatPreference, request: Request, db: Db
+    ) -> Response:
+        room, user, store = write_room(request, db, room_id)
+        chat.preference(db, room, user, target, body)
+        db.commit()
+        notify(store, room_id)
+        return Response(status_code=204)
+
+    @router.post("/{room_id}/members/{target}/{action}", status_code=204)
+    def manage(
+        room_id: UUID,
+        target: UUID,
+        action: Literal["remove", "restore"],
+        request: Request,
+        db: Db,
+    ) -> Response:
+        room, user, store = write_room(request, db, room_id)
+        chat.host_only(room, user)
+        member = db.get(Membership, (room_id, target))
+        if member is None or target == room.host_id:
+            raise service.available()
+        if action == "remove" and member.removed_at is None:
+            member.removed_at = now()
+            room.invitation_expires_at = None
+        elif action == "restore" and member.removed_at is not None:
+            db.delete(member)
+        db.commit()
+        notify(store, room_id)
+        return Response(status_code=204)
+
+    @router.get("/{room_id}/chat")
+    def history(
+        room_id: UUID,
+        request: Request,
+        db: Db,
+        before: Annotated[int | None, Query(ge=1, le=9007199254740991)] = None,
+        review: bool = False,
+    ) -> ChatPage:
+        room, member = service.membership(db, token(request), room_id)
+        return chat.history(db, room, member.user_id, before, review)
+
+    @router.delete("/{room_id}/chat/{message_id}", status_code=204)
+    def moderate(
+        room_id: UUID,
+        message_id: Annotated[int, Path(ge=1, le=9007199254740991)],
+        request: Request,
+        db: Db,
+    ) -> Response:
+        room, user, store = write_room(request, db, room_id)
+        chat.host_only(room, user)
+        db.delete(chat.message_for(db, room, message_id))
+        room.chat_revision += 1
+        db.commit()
+        notify(store, room_id)
+        return Response(status_code=204)
+
+    @router.post("/{room_id}/chat/{message_id}/report", status_code=204)
+    def report(
+        room_id: UUID,
+        message_id: Annotated[int, Path(ge=1, le=9007199254740991)],
+        body: ReportMessage,
+        request: Request,
+        db: Db,
+    ) -> Response:
+        room, user, store = write_room(request, db, room_id)
+        message = chat.message_for(db, room, message_id)
+        if message.author_id == user or message.author_id in chat.hidden(
+            db, room_id, user
+        ):
+            raise AuthError(404, "MESSAGE_UNAVAILABLE", "Message unavailable.")
+        if db.get(Report, (message_id, user)) is None:
+            db.add(Report(message_id=message_id, reporter_id=user, reason=body.reason))
+            room.chat_revision += 1
+        db.commit()
+        notify(store, room_id)
+        return Response(status_code=204)
+
     @router.websocket("/{room_id}/socket")
     async def socket(websocket: WebSocket, room_id: UUID) -> None:
         nonlocal connections
@@ -154,21 +272,27 @@ def router_for(origins: list[str]) -> APIRouter:
         presence: str | None = None
         receiver: asyncio.Task[Message] | None = None
         owner: UUID | None = None
+        access: UUID | None = None
 
         def read() -> Snapshot:
             with factory() as db:
-                return service.snapshot(db, raw, room_id)
+                return service.snapshot(db, raw, room_id, access)
 
-        def identity() -> UUID:
+        def identity() -> tuple[UUID, UUID]:
             with factory() as db:
-                context = resolve(db, raw)
-                if context is None:
-                    raise unauthorized()
-                return context[1].id
+                _, member = service.membership(db, raw, room_id)
+                return member.user_id, member.access_id
 
         def apply(message: Command) -> PlaybackResult:
             with factory.begin() as db:
-                return service.command(db, raw, room_id, message)
+                return service.command(db, raw, room_id, message, access)
+
+        def send_chat(message: ChatSend) -> None:
+            with factory.begin() as db:
+                room, member = service.membership(
+                    db, raw, room_id, lock=True, access=access
+                )
+                chat.send(db, room, member, message.text)
 
         async def touch(member: str) -> None:
             stamp = time()
@@ -179,8 +303,7 @@ def router_for(origins: list[str]) -> APIRouter:
                 await pipe.execute()
 
         try:
-            await run_in_threadpool(read)
-            authenticated = await run_in_threadpool(identity)
+            authenticated, access = await run_in_threadpool(identity)
             if user_connections[authenticated] >= 4:
                 await websocket.close(code=1013)
                 return
@@ -221,7 +344,11 @@ def router_for(origins: list[str]) -> APIRouter:
                             await websocket.close(code=1008)
                             return
                         samples.append(now)
-                        message = incoming.validate_json(body)
+                        try:
+                            message = incoming.validate_json(body)
+                        except ValidationError:
+                            await websocket.close(code=1008)
+                            return
                         if isinstance(message, Ping):
                             heartbeat = now
                             await touch(member)
@@ -232,6 +359,21 @@ def router_for(origins: list[str]) -> APIRouter:
                                 else None,
                             )
                             outgoing = pong.model_dump_json(exclude_none=True)
+                        elif isinstance(message, ChatSend):
+                            key = PREFIX + "chat-rate:" + owner.hex
+                            async with store.pipeline() as pipe:
+                                pipe.incr(key)
+                                pipe.expire(key, 10, nx=True)
+                                count, _ = await pipe.execute()
+                            if count <= 6:
+                                await run_in_threadpool(send_chat, message)
+                                with suppress(RedisError):
+                                    await store.publish(channel(room_id), "changed")
+                                outgoing = ChatResult(accepted=True).model_dump_json()
+                            else:
+                                outgoing = ChatResult(
+                                    accepted=False, reason="rate"
+                                ).model_dump_json()
                         else:
                             result = await run_in_threadpool(apply, message)
                             if result.accepted:
@@ -247,7 +389,9 @@ def router_for(origins: list[str]) -> APIRouter:
                         active = await store.zrangebyscore(presence_key, time(), "+inf")
                         online = {entry.partition(":")[0] for entry in active}
                         for participant in state.participants:
-                            participant.online = participant.id.hex in online
+                            participant.online = (
+                                not participant.removed and participant.id.hex in online
+                            )
                         payload = state.model_dump_json()
                         if payload != emitted:
                             await asyncio.wait_for(websocket.send_text(payload), 3)

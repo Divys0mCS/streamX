@@ -11,13 +11,14 @@ from ..auth.routes import now, resolve, unauthorized
 from ..auth.security import AuthError
 from ..db.models import MediaAsset
 from ..media.resolver import find
-from .models import Membership, Room
+from .models import Membership, Preference, Room
 from .protocol import (
     Command,
     Created,
     Participant,
     PlaybackResult,
     PlaybackState,
+    Invite,
     RoomView,
     Snapshot,
 )
@@ -53,6 +54,7 @@ def mine(db: Session, user: UUID) -> list[RoomView]:
         .join(Membership)
         .where(
             Membership.user_id == user,
+            Membership.removed_at.is_(None),
             Room.closed_at.is_(None),
             Room.expires_at > now(),
         )
@@ -82,17 +84,16 @@ def create(db: Session, user: UUID, playable: UUID) -> Created:
     )
     if count is not None and count >= 5:
         raise AuthError(409, "ROOM_LIMIT", "Close a room before creating another.")
-    code = token_urlsafe(32)
     room = Room(
         host_id=user,
         playable_id=playable,
-        invitation_digest=invite_digest(code),
         expires_at=now() + timedelta(hours=8),
     )
+    invitation = issue(room)
     db.add(room)
     db.flush()
     db.add(Membership(room_id=room.id, user_id=user))
-    return Created(invitation=code, **view(room, user).model_dump())
+    return Created(**invitation.model_dump(), **view(room, user).model_dump())
 
 
 def join(db: Session, user: UUID, code: str) -> RoomView:
@@ -103,12 +104,30 @@ def join(db: Session, user: UUID, code: str) -> RoomView:
     )
     if room is None or not open_room(room) or not find(db, playable=room.playable_id):
         raise available()
-    if db.get(Membership, (room.id, user)) is None:
+    if room.invitation_expires_at is None or room.invitation_expires_at <= now():
+        raise available()
+    member = db.get(Membership, (room.id, user))
+    if member is not None and member.removed_at is not None:
+        raise available()
+    if member is None:
+        if (
+            db.scalar(
+                select(func.count())
+                .select_from(Membership)
+                .where(Membership.room_id == room.id)
+            )
+            or 0
+        ) >= 48:
+            raise AuthError(
+                409,
+                "ROOM_FULL",
+                "The host must clear a removed participant before accepting new members.",
+            )
         member_capacity(db, user)
         count = db.scalar(
             select(func.count())
             .select_from(Membership)
-            .where(Membership.room_id == room.id)
+            .where(Membership.room_id == room.id, Membership.removed_at.is_(None))
         )
         if count is not None and count >= ROOM_SIZE:
             raise AuthError(409, "ROOM_FULL", "This room is full.")
@@ -119,7 +138,7 @@ def join(db: Session, user: UUID, code: str) -> RoomView:
 def exit_room(db: Session, user: UUID, room_id: UUID, close: bool) -> None:
     room = db.get(Room, room_id, with_for_update=True)
     member = db.get(Membership, (room_id, user))
-    if room is None or member is None:
+    if room is None or member is None or member.removed_at is not None:
         raise available()
     if close != (room.host_id == user):
         raise AuthError(
@@ -132,21 +151,29 @@ def exit_room(db: Session, user: UUID, room_id: UUID, close: bool) -> None:
 
 
 def membership(
-    db: Session, token: str, room_id: UUID, *, lock: bool = False
-) -> tuple[Room, UUID]:
+    db: Session,
+    token: str,
+    room_id: UUID,
+    *,
+    lock: bool = False,
+    access: UUID | None = None,
+) -> tuple[Room, Membership]:
     identity = resolve(db, token, lock=lock)
     if identity is None:
         raise unauthorized()
     user = identity[1].id
     room = db.get(Room, room_id, with_for_update=lock)
+    member = db.get(Membership, (room_id, user))
     if (
         room is None
         or not open_room(room)
-        or db.get(Membership, (room_id, user)) is None
+        or member is None
+        or member.removed_at is not None
+        or (access is not None and access != member.access_id)
         or not find(db, playable=room.playable_id)
     ):
         raise available()
-    return room, user
+    return room, member
 
 
 def playback(room: Room) -> PlaybackState:
@@ -158,9 +185,11 @@ def playback(room: Room) -> PlaybackState:
     )
 
 
-def command(db: Session, token: str, room_id: UUID, body: Command) -> PlaybackResult:
-    room, user = membership(db, token, room_id, lock=True)
-    if user != room.host_id:
+def command(
+    db: Session, token: str, room_id: UUID, body: Command, access: UUID | None = None
+) -> PlaybackResult:
+    room, member = membership(db, token, room_id, lock=True, access=access)
+    if member.user_id != room.host_id:
         return PlaybackResult(
             accepted=False, reason="forbidden", playback=playback(room)
         )
@@ -194,27 +223,50 @@ def command(db: Session, token: str, room_id: UUID, body: Command) -> PlaybackRe
     return PlaybackResult(accepted=True, playback=playback(room))
 
 
-def snapshot(db: Session, token: str, room_id: UUID) -> Snapshot:
-    room, user = membership(db, token, room_id)
+def snapshot(
+    db: Session, token: str, room_id: UUID, access: UUID | None = None
+) -> Snapshot:
+    room, member = membership(db, token, room_id, access=access)
     members = db.execute(
-        select(User.id, User.display_name)
+        select(User.id, User.display_name, Membership.removed_at)
         .join(Membership)
         .where(
             Membership.room_id == room_id,
             User.status == "active",
+            (Membership.removed_at.is_(None) | (room.host_id == member.user_id)),
         )
-        .order_by(User.id)
-        .limit(ROOM_SIZE)
+        .order_by(Membership.removed_at.asc().nulls_first(), User.id)
+        .limit(ROOM_SIZE + 36)
     )
+    preferences = {
+        rule.target_id: rule
+        for rule in db.scalars(
+            select(Preference).where(
+                Preference.room_id == room_id, Preference.viewer_id == member.user_id
+            )
+        )
+    }
     return Snapshot(
-        room=view(room, user),
+        room=view(room, member.user_id),
+        chat_revision=room.chat_revision,
         playback=playback(room),
         participants=[
             Participant(
                 id=member,
                 display_name=name,
+                removed=removed is not None,
+                muted=member in preferences and preferences[member].muted,
+                blocked=member in preferences and preferences[member].blocked,
                 role="host" if member == room.host_id else "participant",
             )
-            for member, name in members
+            for member, name, removed in members
         ],
     )
+
+
+def issue(room: Room) -> Invite:
+    code = token_urlsafe(32)
+    expiry = min(room.expires_at, now() + timedelta(minutes=30))
+    room.invitation_digest = invite_digest(code)
+    room.invitation_expires_at = expiry
+    return Invite(invitation=code, invitation_expires_at=expiry)

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, update
+from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 from test_database import engine, seeded  # noqa: F401
 from test_identity import ORIGIN, address, client, headers, login, register
@@ -17,6 +18,8 @@ from test_playback import files, setup  # noqa: F401
 from app.auth.models import LoginSession, User
 from app.auth.routes import now
 from app.db.models import Title
+from app.rooms import chat
+from app.rooms.models import Message, Room
 
 BASE = "/api/v1/rooms"
 WS = {"Origin": ORIGIN}
@@ -259,3 +262,202 @@ def test_authoritative_commands_across_instances(
                 assert viewer.receive_json()["playback"] == paused["playback"]
         with guest.websocket_connect(path, headers=WS) as viewer:
             assert viewer.receive_json()["playback"] == paused["playback"]
+
+
+def test_invitation_lifecycle_and_removal(
+    setup: tuple[UUID, UUID, object],
+    rooms_redis: None,
+    seeded: Engine,
+) -> None:
+    with client() as host, client() as guest:
+        signed_in(host)
+        signed_in(guest)
+        room_id, expired = room(host, setup[0])
+        base = f"{BASE}/{room_id}"
+
+        def join_code(code: str) -> int:
+            return int(
+                guest.post(
+                    BASE + "/join", headers=headers(guest), json={"invitation": code}
+                ).status_code
+            )
+
+        with seeded.begin() as connection:
+            connection.execute(
+                update(Room)
+                .where(Room.id == UUID(room_id))
+                .values(invitation_expires_at=now() - timedelta(seconds=1))
+            )
+        assert join_code(expired) == 404
+        invite = host.post(base + "/invitation", headers=headers(host)).json()[
+            "invitation"
+        ]
+        assert join_code(invite) == 200
+        assert (
+            guest.delete(base + "/invitation", headers=headers(guest)).status_code
+            == 403
+        )
+        assert (
+            host.delete(base + "/invitation", headers=headers(host)).status_code == 204
+        )
+        assert join_code(invite) == 404
+        path = "wss://localhost" + base + "/socket"
+        with guest.websocket_connect(path, headers=WS) as socket:
+            initial = socket.receive_json()
+            target = next(
+                p["id"] for p in initial["participants"] if p["role"] == "participant"
+            )
+            assert (
+                host.post(
+                    base + f"/members/{target}/remove", headers=headers(host)
+                ).status_code
+                == 204
+            )
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4404
+        assert guest.get(base + "/chat").status_code == 404
+        invite = host.post(base + "/invitation", headers=headers(host)).json()[
+            "invitation"
+        ]
+        assert join_code(invite) == 404
+        assert (
+            host.post(
+                base + f"/members/{target}/restore", headers=headers(host)
+            ).status_code
+            == 204
+        )
+        with (
+            pytest.raises(WebSocketDisconnect),
+            guest.websocket_connect(path, headers=WS),
+        ):
+            pytest.fail("Restoring invitation eligibility must not restore membership")
+        assert join_code(invite) == 200
+
+
+def test_room_chat_visibility_reports_and_retention(
+    setup: tuple[UUID, UUID, object],
+    rooms_redis: None,
+    seeded: Engine,
+) -> None:
+    with client() as host, client() as guest, client() as outsider:
+        signed_in(host)
+        signed_in(guest)
+        signed_in(outsider)
+        room_id, invite = room(host, setup[0])
+        base = BASE + "/" + room_id
+        path = "wss://localhost" + base + "/socket"
+        assert outsider.get(base + "/chat").status_code == 404
+        assert (
+            guest.post(
+                BASE + "/join", headers=headers(guest), json={"invitation": invite}
+            ).status_code
+            == 200
+        )
+
+        with host.websocket_connect(path, headers=WS) as receiver:
+            initial = receiver.receive_json()
+            author = next(
+                p["id"] for p in initial["participants"] if p["role"] == "host"
+            )
+            with guest.websocket_connect(path, headers=WS) as sender:
+                sender.receive_json()
+                assert receiver.receive_json()["chat_revision"] == 0
+                sender.send_json(
+                    {"version": 1, "type": "chat_send", "text": " <b>plain text</b> "}
+                )
+                assert sender.receive_json()["accepted"]
+                assert receiver.receive_json()["chat_revision"] == 1
+                row = host.get(base + "/chat").json()["items"][0]
+                assert row["text"] == "<b>plain text</b>"
+                assert (
+                    guest.delete(
+                        base + f"/chat/{row['id']}", headers=headers(guest)
+                    ).status_code
+                    == 403
+                )
+                assert (
+                    host.post(
+                        base + f"/chat/{row['id']}/report",
+                        headers=headers(host),
+                        json={"reason": "spam"},
+                    ).status_code
+                    == 204
+                )
+                assert (
+                    host.get(base + "/chat?review=true").json()["items"][0]["reports"]
+                    == 1
+                )
+                assert guest.get(base + "/chat?review=true").status_code == 403
+                assert (
+                    guest.post(
+                        base + f"/members/{author}/preference",
+                        headers=headers(guest),
+                        json={"muted": False, "blocked": True},
+                    ).status_code
+                    == 204
+                )
+                assert host.get(base + "/chat").json()["items"] == []
+                assert (
+                    host.delete(
+                        base + f"/chat/{row['id']}", headers=headers(host)
+                    ).status_code
+                    == 204
+                )
+
+        with Session(seeded) as db, db.begin():
+            deadline = chat.cutoff()
+            db.add(
+                Message(
+                    room_id=UUID(room_id),
+                    author_id=UUID(author),
+                    body="expired",
+                    sent_at=deadline - timedelta(seconds=1),
+                )
+            )
+            db.add_all(
+                Message(
+                    room_id=UUID(room_id), author_id=UUID(author), body=f"sample {i}"
+                )
+                for i in range(27)
+            )
+        latest = host.get(base + "/chat").json()
+        older = host.get(base + "/chat", params={"before": latest["before"]}).json()
+        assert len(latest["items"]) == 25 and len(older["items"]) == 2
+        with Session(seeded) as db, db.begin():
+            assert chat.purge_expired(db) >= 1
+
+
+def test_chat_rate_shared_across_instances(
+    setup: tuple[UUID, UUID, object],
+    rooms_redis: None,
+) -> None:
+    with client() as first, client() as second:
+        email = signed_in(first)
+        assert login(second, email) == 200
+        room_id, _ = room(first, setup[0])
+        path = f"wss://localhost{BASE}/{room_id}/socket"
+        with (
+            first.websocket_connect(path, headers=WS) as a,
+            second.websocket_connect(path, headers=WS) as b,
+        ):
+            a.receive_json()
+            b.receive_json()
+            for i in range(7):
+                socket = a if i % 2 else b
+                socket.send_json(
+                    {"version": 1, "type": "chat_send", "text": f"message {i}"}
+                )
+                for _ in range(7):
+                    event = socket.receive_json()
+                    if event["type"] == "chat_result":
+                        assert event["accepted"] is (i < 6)
+                        if i == 6:
+                            assert event["reason"] == "rate"
+                        break
+                else:
+                    pytest.fail("No chat acknowledgment")
+            b.send_json({"version": 1, "type": "chat_send", "text": "\n"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                b.receive_json()
+            assert closed.value.code == 1008

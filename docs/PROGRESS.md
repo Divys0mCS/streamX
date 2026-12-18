@@ -701,3 +701,29 @@ HLS run with independent 720p and 360p selections, alternate audio and
 subtitles. Six post-seek samples measured 2 ms median and 5 ms maximum
 drift, with a 26 ms paused gap. This loopback result does not establish
 production accuracy. Consolidated Phase 3 regressions remain for P3.4.
+
+## P3.3 watch-party collaboration
+
+Started from merged P3.2 at `cde65dc` with both hosted checks green.
+Migration `0012_room_collaboration` adds expiring and revocable invitations,
+membership removal, bounded chat history, mute/block and host report review.
+Redis invalidates chat history across API instances without publishing
+message bodies. The UI renders all chat as text.
+
+Ten distinct targeted PostgreSQL/Redis room tests passed, including the
+migration cycle and schema drift checks in their fixture. Desktop and
+mobile Chromium sessions across two API instances passed live chat, text
+rendering, reporting, moderation, mute and removal. The P3.2 synchronized
+HLS/MP4 workflow also passed across both instances. Ruff, strict mypy,
+ESLint, TypeScript and the frontend production build passed. Physical
+cleanup of expired chat in idle or closed rooms requires the documented
+maintenance command. Full regressions are reserved for P3.4.
+
+P3.3 checkpoint verified chat delivery during synchronized play and seek
+in two Chromium processes connected to separate API instances. Median
+post-seek drift was 7 ms for HLS and 22 ms for MP4 in this loopback run.
+The migration rollback check verified that revoked or expired invitation
+codes remain unusable under the older schema, then passed re-upgrade
+and schema drift checks. The unchanged application reuses the prior room
+tests and frontend build evidence. Idle-room data deletion still requires
+the maintenance command, and review remains local to the room host.

@@ -294,3 +294,14 @@ invitation is stored. The membership primary key is `(room_id, user_id)`.
 Deleting a parent user, room or playable cascades through its dependent
 room records. Room updates use PostgreSQL row locks for membership and
 capacity enforcement. Presence leases remain in Redis.
+
+### P3.3 room collaboration
+
+Migration `0012_room_collaboration` adds expiring invitation metadata and
+a chat revision to rooms. Member rows store removal timestamps and a
+random access ID that binds WebSockets to a specific membership. Room chat
+uses ordered message IDs, a per-room viewer/target preference key, and a
+message/reporter key. Deleting a message cascades its reports. Existing
+open invitations expire at the earlier of room expiry or 30 minutes from
+upgrade. Downgrading deletes removed memberships before dropping their
+removal flags.

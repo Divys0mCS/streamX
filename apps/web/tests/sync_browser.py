@@ -116,9 +116,18 @@ def run() -> None:
                 ).select_option("0")
                 expect(host.get_by_text("Playing quality 720p")).to_be_visible()
                 expect(guest.get_by_text("Playing quality 360p")).to_be_visible()
+            playing_chat = f"Chat during {slug} playback"
+            guest.get_by_role("textbox", name="Chat message").fill(playing_chat)
+            guest.get_by_role("button", name="Send message").click()
             seek(host, 8)
             guest.wait_for_function("document.querySelector('video').currentTime > 7.8")
             host.wait_for_function("document.querySelector('video').currentTime > 7.8")
+            expect(host.get_by_text(playing_chat, exact=True)).to_be_visible()
+            for viewer in (host, guest):
+                assert not viewer.locator("video").evaluate("(video) => video.paused")
+                expect(
+                    viewer.get_by_text("Room playback · Playing · Revision 5")
+                ).to_be_visible()
             guest.wait_for_timeout(400)
             drift = []
             for _ in range(6):
