@@ -16,6 +16,7 @@ services:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
       STREAMX_MEDIA_ROOT: /var/lib/streamx/media
       STREAMX_JOB_ROOT: /var/lib/streamx/jobs
+      STREAMX_RENDITION_HEIGHTS: ${STREAMX_RENDITION_HEIGHTS:-360,480,720,1080}
       STREAMX_S3_BUCKET: ${STREAMX_S3_BUCKET:-}
       STREAMX_S3_ENDPOINT: ${STREAMX_S3_ENDPOINT:-}
       STREAMX_S3_ACCESS_KEY: ${STREAMX_S3_ACCESS_KEY:-}
@@ -63,7 +64,9 @@ services:
     profiles: [processing]
     user: ${STREAMX_API_USER:-65534:65534}
     command: [".venv/bin/python", "-m", "app.jobs.worker"]
-    stop_grace_period: 125s
+    stop_grace_period: 360s
+    cpus: 2.0
+    mem_limit: 1g
     depends_on:
       redis:
         condition: service_healthy

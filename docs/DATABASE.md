@@ -175,3 +175,8 @@ progress, lease ownership, dispatch timestamps and source references.
 Back up the private staging directory alongside PostgreSQL while work is
 queued or failed. Redis can be rebuilt from the job rows. The dead-letter
 stream is an operational notification and PostgreSQL retains the job outcome.
+
+Migration `0008_private_renditions` adds optional job rendition heights
+and journals per-attempt output namespaces in `rendition_sets`. Only one
+validated set can become ready for a job. A failed or abandoned attempt
+can be reconciled independently of the original uploaded source.

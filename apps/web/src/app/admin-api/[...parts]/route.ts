@@ -32,7 +32,7 @@ async function admin(request:NextRequest,context:Context):Promise<Response>{
     if(!['http:','https:'].includes(api.protocol)||api.username||api.password)throw new Error('Invalid API origin');
     const target=new URL('/api/v1/admin/'+parts.join('/'),api);
     for(const [name,value] of request.nextUrl.searchParams){
-      if(['feed','kind','query','page','backend'].includes(name)&&value.length<=120)target.searchParams.set(name,value);
+      if(['feed','kind','query','page','backend','transcode'].includes(name)&&value.length<=120)target.searchParams.set(name,value);
     }
     const options:RequestInit&{duplex?:'half'}={
       method,headers,cache:'no-store',redirect:'error',

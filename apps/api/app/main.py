@@ -220,7 +220,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0007_media_jobs"]:
+                        if revisions == ["0008_private_renditions"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

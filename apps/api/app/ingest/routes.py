@@ -20,9 +20,10 @@ from ..auth.routes import active, now, resolve, unauthorized
 from ..auth.security import AuthError, Cookies, csrf_for
 from ..db.models import Episode, Industry, MediaAsset, Playable, Season, Title
 from ..db.session import request_session
-from ..jobs.models import MediaJob
+from ..jobs.models import MediaJob, RenditionSet
 from ..jobs.service import cleanup, finish
 from ..jobs.staging import path_for
+from ..jobs.transcode import configured_heights
 from ..media.models import MediaSource
 from ..media.register import provenance
 from ..media.storage import MAX_SIZE
@@ -272,7 +273,9 @@ def router_for(origins: list[str]) -> APIRouter:
         audit(db, user, "revoke_source", source.id)
         return {"id": source_id}
 
-    def job_view(job: MediaJob) -> dict[str, object]:
+    def job_view(
+        job: MediaJob, manifest: dict[str, object] | None = None
+    ) -> dict[str, object]:
         return {
             "id": job.id,
             "playable_id": job.playable_id,
@@ -282,21 +285,28 @@ def router_for(origins: list[str]) -> APIRouter:
             "error": job.error,
             "source_id": job.source_id,
             "sha256": job.sha256,
+            "rendition_heights": job.rendition_heights,
+            "renditions": manifest,
         }
 
     @router.get("/jobs")
     def jobs(request: Request, db: Db, page: Page = 1) -> dict[str, object]:
         admin(request, db)
         rows = list(
-            db.scalars(
-                select(MediaJob)
+            db.execute(
+                select(MediaJob, RenditionSet.manifest)
+                .outerjoin(
+                    RenditionSet,
+                    (RenditionSet.job_id == MediaJob.id)
+                    & (RenditionSet.status == "ready"),
+                )
                 .order_by(MediaJob.created_at.desc(), MediaJob.id)
                 .offset((page - 1) * 20)
                 .limit(21)
             )
         )
         return {
-            "items": [job_view(job) for job in rows[:20]],
+            "items": [job_view(job, manifest) for job, manifest in rows[:20]],
             "has_next": len(rows) > 20,
         }
 
@@ -306,7 +316,12 @@ def router_for(origins: list[str]) -> APIRouter:
         job = db.get(MediaJob, job_id)
         if job is None:
             raise AuthError(404, "NOT_FOUND", "Media job not found.")
-        return job_view(job)
+        manifest = db.scalar(
+            select(RenditionSet.manifest).where(
+                RenditionSet.job_id == job_id, RenditionSet.status == "ready"
+            )
+        )
+        return job_view(job, manifest)
 
     @router.post("/jobs/{job_id}/{action}")
     def change_job(
@@ -349,6 +364,7 @@ def router_for(origins: list[str]) -> APIRouter:
         backend: str,
         size: int,
         checksum: str,
+        heights: list[int] | None,
     ) -> dict[str, object]:
         user = admin(request, db, True)
         if db.get(Playable, playable) is None:
@@ -373,6 +389,7 @@ def router_for(origins: list[str]) -> APIRouter:
             backend=backend,
             size=size,
             sha256=checksum,
+            rendition_heights=heights,
             available_at=now(),
         )
         db.add(job)
@@ -387,9 +404,16 @@ def router_for(origins: list[str]) -> APIRouter:
         request: Request,
         db: Db,
         backend: Literal["local", "s3"] = "local",
+        transcode: bool = False,
     ) -> dict[str, object]:
         await run_in_threadpool(admin, request, db, True)
         await run_in_threadpool(db.rollback)
+        try:
+            heights = configured_heights() if transcode else None
+        except ValueError:
+            raise AuthError(
+                503, "RENDITION_CONFIG", "Rendition profiles are not configured."
+            ) from None
         length = request.headers.get("content-length", "")
         if (
             not length.isascii()
@@ -461,6 +485,7 @@ def router_for(origins: list[str]) -> APIRouter:
                     backend,
                     size,
                     checksum,
+                    heights,
                 )
 
     return router

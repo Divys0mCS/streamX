@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from uuid import UUID
+from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db.models import Base, Identified, Timestamped
@@ -44,6 +45,7 @@ class MediaJob(Identified, Timestamped, Base):
     status: Mapped[str] = mapped_column(String(12), default="queued")
     backend: Mapped[str] = mapped_column(String(5))
     rights: Mapped[dict[str, str]] = mapped_column(JSON)
+    rendition_heights: Mapped[list[int] | None] = mapped_column(JSON)
     sha256: Mapped[str] = mapped_column(String(64))
     size: Mapped[int]
     attempts: Mapped[int] = mapped_column(default=0)
@@ -53,3 +55,28 @@ class MediaJob(Identified, Timestamped, Base):
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lease_token: Mapped[UUID | None]
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RenditionSet(Base):
+    __tablename__ = "rendition_sets"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','ready')", name="status"),
+        CheckConstraint("backend IN ('local','s3')", name="backend"),
+        Index("ix_rendition_sets_cleanup", "status", "cleanup_at"),
+        Index(
+            "uq_rendition_sets_ready_job",
+            "job_id",
+            unique=True,
+            postgresql_where=text("status = 'ready'"),
+        ),
+    )
+
+    # The owning attempt's lease token is also the private storage namespace.
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    job_id: Mapped[UUID] = mapped_column(
+        ForeignKey("media_jobs.id", ondelete="RESTRICT")
+    )
+    backend: Mapped[str] = mapped_column(String(5))
+    status: Mapped[str] = mapped_column(String(8))
+    manifest: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    cleanup_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

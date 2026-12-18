@@ -602,3 +602,19 @@ Chromium passed upload, background validation, playback availability,
 failure, retry and cancellation. Two workers shut down cleanly afterward.
 Migration `0007` and schema drift, Ruff, strict mypy, ESLint, TypeScript
 and the production build passed. Full regressions remain for the checkpoint.
+
+## P2.3 private bitrate renditions
+
+Based on merged P2.2 at `395e02e` with hosted checks green. Added private
+MP4 renditions, attempt journaling, crash reconciliation, and admin
+validation summaries. Fourteen targeted tests passed on real PostgreSQL,
+Redis and FFmpeg, with Moto for S3. The four rendition tests passed again
+after final storage durability changes. Migration `0008`, schema drift,
+Ruff, mypy, ESLint, TypeScript and the production build passed. The
+4.25-second synthetic 720p source produced three aligned renditions in
+3.02 seconds and about 2.91 MiB, excluding the thumbnail. Peak subprocess
+RSS for the final rendition suite was about 251 MiB.
+
+The timing and memory figures describe the synthetic lab only. S3 verification
+used Moto. A production S3 service and long-form workload remain unverified.
+The private renditions have no HLS manifest or player switching in P2.3.

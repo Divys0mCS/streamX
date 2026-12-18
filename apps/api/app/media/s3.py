@@ -2,6 +2,7 @@
 
 import base64
 import os
+import re
 from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
@@ -82,6 +83,10 @@ class S3Storage:
 
     @staticmethod
     def key(name: str, area: str) -> str:
+        if area == "renditions" and re.fullmatch(
+            r"[a-f0-9]{32}/(?:(?:360|480|720|1080)p\.mp4|thumbnail\.jpg)", name
+        ):
+            return f"streamx/{area}/{name}"
         if area not in {"raw", "packaged"} or not KEY.fullmatch(name):
             raise ValueError("Invalid private object key")
         return f"streamx/{area}/{name}"
@@ -99,7 +104,7 @@ class S3Storage:
                 Key=self.key(name, area),
                 Body=body,
                 ContentLength=size,
-                ContentType="video/mp4",
+                ContentType="image/jpeg" if name.endswith(".jpg") else "video/mp4",
                 IfNoneMatch="*",
                 ChecksumSHA256=base64.b64encode(bytes.fromhex(checksum)).decode(),
             )

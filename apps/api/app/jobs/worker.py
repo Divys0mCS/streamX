@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from ..auth.routes import now
 from ..db.session import engine_for
 from .models import MediaJob
+from .renditions import reconcile
 from .service import LEASE, process, recover
 
 STREAM = "streamx:media:jobs"
@@ -83,6 +84,7 @@ class Worker:
             pipe.execute()
 
     def once(self, stopping: Event | None = None) -> None:
+        reconcile(self.factory)
         self.dispatch()
         if stopping and stopping.is_set():
             return
