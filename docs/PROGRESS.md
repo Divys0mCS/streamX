@@ -591,3 +591,14 @@ bounded MP4 uploads, and protected S3-compatible MP4 ranges. Chromium
 verified admin authorization, mocked import, publication, upload and
 revocation. The local Moto S3 emulator verified object integrity and
 authorized delivery. Live TMDB and external S3 verification remain open.
+
+## P2.2 background media processing
+
+Started from merged P2.1 at `68a9c97` with hosted CI green. Added
+PostgreSQL job state, Redis Streams delivery, fenced workers and admin
+job controls without changing the MP4/HLS playback contract. Nine targeted
+tests passed using real PostgreSQL and Redis and the local S3 emulator.
+Chromium passed upload, background validation, playback availability,
+failure, retry and cancellation. Two workers shut down cleanly afterward.
+Migration `0007` and schema drift, Ruff, strict mypy, ESLint, TypeScript
+and the production build passed. Full regressions remain for the checkpoint.

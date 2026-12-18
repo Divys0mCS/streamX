@@ -387,3 +387,37 @@ URL. Set `STREAMX_TEST_S3_ENDPOINT` to a loopback emulator to include the
 S3 round trip. Browser evidence uses mocked provider data and a disposable
 catalogue. Live TMDB credentials and official documentation access were unavailable.
 Real S3 verification is pending. The automated round trip uses Moto.
+
+## P2.2 media processing
+
+Create a private staging directory separate from the served media directory.
+Set `STREAMX_JOB_ROOT` to that directory for both the API and native worker.
+Set the existing PostgreSQL URL and `STREAMX_MEDIA_ROOT` for both processes.
+Apply `uv run alembic upgrade head`, then start the API normally and run
+`uv run python -m app.jobs.worker` with `STREAMX_REDIS_URL` pointing to a
+dedicated private Redis instance or database. Install FFprobe and FFmpeg for native workers.
+
+With Compose, create writable host directories for `STREAMX_HOST_JOB_ROOT`
+and `STREAMX_HOST_MEDIA_ROOT` for the configured `STREAMX_API_USER`.
+Start with the `database` and `processing` profiles, using the P1.8 startup
+sequence. Build the worker image alongside the API and web images. Scale the
+worker service for more concurrency. Each process handles one job at a time
+and stops claiming new jobs on SIGTERM. Redis is internal and has AOF
+persistence. Worker media and staging mounts are writable. The API media
+mount remains read-only.
+
+The worker image installs FFmpeg and FFprobe. For local
+testing, the native worker can use a loopback Redis instance and a shared
+host staging directory. Keep the staging root private. The queue reserves
+at most 128 staged jobs and 1 GiB. Dead jobs occupy quota until discarded or
+successfully retried. Cancellation prevents publication, while an already
+running validator can finish or reach its timeout. PostgreSQL and private
+storage do not share a commit. A hard crash after a file or object write
+can leave an unreferenced staged file or private output even when the job
+recovers. After workers stop, reconcile the staging directory and object
+store against job and registered asset records before removing orphans.
+
+For targeted tests set `STREAMX_TEST_REDIS_URL` to disposable loopback Redis
+and use the ordinary disposable PostgreSQL URL. Run `uv run pytest -q
+tests/test_media_jobs.py tests/test_ingest.py`. The optional Moto S3 test
+uses its existing environment setting.

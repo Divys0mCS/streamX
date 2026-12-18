@@ -190,3 +190,13 @@ Require explicit industry classification, stable TMDB IDs and provenance
 attestation. Reuse the authenticated media API for S3 ranges instead of
 issuing public URLs. Use local temporary staging, isolate the packaged
 prefix, and log successful changes with their administrative actor.
+
+## ADR-027 · PostgreSQL-backed Redis Streams processing
+
+Treat the PostgreSQL job row as the dispatch outbox and the execution
+authority. A worker reconciles undispatched rows and expired leases, sends
+only job IDs through Redis Streams, and acknowledges messages after the
+database outcome. Source registration and job completion commit together
+under a lease check. Expired or cancelled workers cannot publish.
+Validated output remains MP4. Dead jobs retain their inputs for explicit
+retry or discard.

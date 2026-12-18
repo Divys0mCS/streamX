@@ -9,6 +9,8 @@ type Inventory={items:Entry[];has_next:boolean;industries:{id:string;name:string
 type Source={id:string;kind:string;provider:string;enabled:boolean;rights:string;holder:string;origin:string;license:string;attribution:string;validation:string;verified_at:string|null;expired:boolean;territory:string|null};
 type Detail=Entry&{synopsis:string;industry:string;sources:Source[];playables:{id:string;label:string}[];
   has_next:boolean;provider:{id:number;kind:'movie'|'tv';refreshed_at:string;metadata:Record<string,unknown>}|null};
+type Job={id:string;status:string;progress:number;attempts:number;error:string|null;source_id:string|null};
+type JobPage={items:Job[];has_next:boolean};
 type Results={items:{id:number;name:string}[];pages:number};
 
 async function admin<T>(path:string,method='GET',body?:BodyInit,extra?:Record<string,string>):Promise<T>{
@@ -24,6 +26,9 @@ async function admin<T>(path:string,method='GET',body?:BodyInit,extra?:Record<st
 }
 
 export function Dashboard(){
+  const [jobs,setJobs]=useState<JobPage>();
+  const [jobPage,setJobPage]=useState(1);
+  const [jobError,setJobError]=useState(false);
   const [inventory,setInventory]=useState<Inventory>();
   const [page,setPage]=useState(1);
   const [revision,setRevision]=useState(0);
@@ -44,6 +49,31 @@ export function Dashboard(){
       .catch(error=>{if(active)setStatus(error.message);});
     return ()=>{active=false;};
   },[page,revision]);
+
+  useEffect(()=>{
+    let active=true;
+    let loading=false;
+    async function refresh(){
+      if(loading)return;
+      loading=true;
+      try{
+        const result=await admin<JobPage>('jobs?page='+jobPage);
+        if(active){setJobs(result);setJobError(false);}
+      }catch{if(active)setJobError(true);}
+      finally{loading=false;}
+    }
+    void refresh();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},4000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[jobPage,revision]);
+
+  function jobAction(id:string,action:'retry'|'cancel'){
+    void act(async()=>{
+      await admin('jobs/'+id+'/'+action,'POST','{}');
+      setRevision(n=>n+1);
+      setStatus(action==='cancel'?'Job cancelled.':'Job queued for retry.');
+    });
+  }
 
   async function act(action:()=>Promise<void>){
     setBusy(true);setStatus('');
@@ -85,7 +115,7 @@ export function Dashboard(){
   function upload(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!detail)return;
     const data=new FormData(event.currentTarget);
-    const file=data.get('file');const id=detail.id;
+    const file=data.get('file');
     if(!(file instanceof File)||file.size===0||file.size>128*1024*1024){setStatus('Select an MP4 up to 128 MiB.');return;}
     const rights=JSON.stringify({rights_holder:data.get('holder'),license:data.get('license'),
       origin:data.get('origin'),attribution:data.get('attribution'),confirmed:data.get('confirmed')==='on'})
@@ -94,7 +124,7 @@ export function Dashboard(){
       await admin('uploads/'+data.get('playable')+'?backend='+data.get('backend'),'PUT',file,{
         'Content-Type':'video/mp4','X-StreamX-Provenance':rights,
       });
-      await open(id,playablePage);setStatus('MP4 validated and registered.');
+      setJobPage(1);setRevision(n=>n+1);setStatus('Upload queued for validation.');
     });
   }
 
@@ -102,6 +132,19 @@ export function Dashboard(){
   const industryOptions=industries.map(item=><option key={item.id} value={item.id}>{item.name}</option>);
   return <main className="shelves admin-dashboard"><h1>Administration</h1>
     {status&&<p role="status">{status}</p>}
+    <section aria-label="Media jobs"><h2>Media jobs</h2>
+      {jobError?<p>Could not refresh job status.</p>:jobs?.items.length?<ul>{jobs.items.map(job=><li key={job.id}>
+        <span>{job.id.slice(0,8)} · {job.status==='dead'?'Failed':job.status} · Attempt {job.attempts} of 3</span>
+        <progress value={job.progress} max={100} aria-label={'Job progress '+job.id.slice(0,8)}/>
+        {job.error&&<p>{job.error}</p>}
+        {job.status==='dead'&&<button disabled={busy} onClick={()=>jobAction(job.id,'retry')}>Retry job</button>}
+        {['queued','running','dead'].includes(job.status)&&
+          <button disabled={busy} onClick={()=>jobAction(job.id,'cancel')}>{job.status==='dead'?'Discard failed job':'Cancel job'}</button>}
+      </li>)}</ul>:<p>{jobs?'No media jobs on this page.':'Loading media jobs…'}</p>}
+      {jobPage>1&&<button onClick={()=>setJobPage(jobPage-1)}>Previous jobs</button>}
+      {jobs?.has_next&&<button onClick={()=>setJobPage(jobPage+1)}>More jobs</button>}
+      {detail&&<button disabled={busy} onClick={()=>void act(()=>open(detail.id,playablePage))}>Refresh selected sources</button>}
+    </section>
     <section><h2>Catalogue inventory</h2>
      {inventory?<><ul>{inventory.items.map(item=><li key={item.id}>
        <button disabled={busy} onClick={()=>void act(()=>open(item.id))}>{item.name}</button> {item.published?'Published':'Private'}
@@ -157,7 +200,7 @@ export function Dashboard(){
         <label>Origin<input name="origin" maxLength={180} required/></label>
         <label>Attribution<input name="attribution" maxLength={1000}/></label>
         <label><input name="confirmed" type="checkbox" required/> I confirm authorization for playback</label>
-        <button disabled={busy}>Validate and register</button>
+        <button disabled={busy}>Queue validation</button>
       </form>}
     </section>}
   </main>;

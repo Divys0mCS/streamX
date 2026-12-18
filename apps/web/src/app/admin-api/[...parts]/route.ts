@@ -9,11 +9,12 @@ async function admin(request:NextRequest,context:Context):Promise<Response>{
   const method=request.method;
   const upload=parts.length===2&&area==='uploads'&&uuid.test(id)&&method==='PUT';
   const allowed=parts.length===1&&(
-    (area==='tmdb'&&['GET','POST'].includes(method))||(area==='inventory'&&method==='GET')
+    (['jobs','inventory'].includes(area)&&method==='GET')||(area==='tmdb'&&['GET','POST'].includes(method))||(area==='inventory'&&method==='GET')
   )||parts.length===2&&uuid.test(id)&&(
     (area==='titles'&&['GET','PATCH'].includes(method))||(area==='sources'&&method==='DELETE')
   );
-  if(!allowed&&!upload)return new Response(null,{status:404});
+  const job=uuid.test(id)&&area==='jobs'&&((parts.length===2&&method==='GET')||(parts.length===3&&method==='POST'&&['retry','cancel'].includes(parts[2])));
+  if(!allowed&&!upload&&!job)return new Response(null,{status:404});
   const headers=new Headers();
   for(const name of ['cookie','origin','content-type','x-csrf-token','x-streamx-provenance','x-content-sha256']){
     const value=request.headers.get(name);
