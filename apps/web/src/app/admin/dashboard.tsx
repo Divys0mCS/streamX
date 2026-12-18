@@ -9,7 +9,9 @@ type Inventory={items:Entry[];has_next:boolean;industries:{id:string;name:string
 type Source={id:string;kind:string;provider:string;enabled:boolean;rights:string;holder:string;origin:string;license:string;attribution:string;validation:string;verified_at:string|null;expired:boolean;territory:string|null};
 type Detail=Entry&{synopsis:string;industry:string;sources:Source[];playables:{id:string;label:string}[];
   has_next:boolean;provider:{id:number;kind:'movie'|'tv';refreshed_at:string;metadata:Record<string,unknown>}|null};
-type Job={id:string;status:string;progress:number;attempts:number;error:string|null;source_id:string|null};
+type Rendition={height:number;width:number;target_video_kbps:number;duration_ms:number;size:number;audio_tracks:number;subtitle_tracks:number;validated:boolean};
+type RenditionSet={renditions:Rendition[];thumbnail:{size:number};skipped_subtitle_tracks:number};
+type Job={id:string;status:string;progress:number;attempts:number;error:string|null;source_id:string|null;rendition_heights:number[]|null;renditions:RenditionSet|null};
 type JobPage={items:Job[];has_next:boolean};
 type Results={items:{id:number;name:string}[];pages:number};
 
@@ -121,7 +123,7 @@ export function Dashboard(){
       origin:data.get('origin'),attribution:data.get('attribution'),confirmed:data.get('confirmed')==='on'})
       .replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
     void act(async()=>{
-      await admin('uploads/'+data.get('playable')+'?backend='+data.get('backend'),'PUT',file,{
+      await admin('uploads/'+data.get('playable')+'?backend='+data.get('backend')+'&transcode='+(data.get('transcode')==='on'),'PUT',file,{
         'Content-Type':'video/mp4','X-StreamX-Provenance':rights,
       });
       setJobPage(1);setRevision(n=>n+1);setStatus('Upload queued for validation.');
@@ -136,6 +138,14 @@ export function Dashboard(){
       {jobError?<p>Could not refresh job status.</p>:jobs?.items.length?<ul>{jobs.items.map(job=><li key={job.id}>
         <span>{job.id.slice(0,8)} · {job.status==='dead'?'Failed':job.status} · Attempt {job.attempts} of 3</span>
         <progress value={job.progress} max={100} aria-label={'Job progress '+job.id.slice(0,8)}/>
+        {job.rendition_heights&&<p>Requested profiles · {job.rendition_heights.map(h=>h+'p').join(', ')}</p>}
+        {job.renditions&&<details><summary>Validated private renditions</summary>
+          <ul>{job.renditions.renditions.map(row=><li key={row.height}>
+            {row.width}×{row.height} · {row.target_video_kbps} kbps target · {(row.duration_ms/1000).toFixed(2)} s · {Math.round(row.size/1024)} KiB · {row.audio_tracks} audio · {row.subtitle_tracks} subtitles
+          </li>)}</ul>
+          <p>JPEG thumbnail · {Math.round(job.renditions.thumbnail.size/1024)} KiB</p>
+          {job.renditions.skipped_subtitle_tracks>0&&<p>{job.renditions.skipped_subtitle_tracks} unsupported subtitle tracks skipped.</p>}
+        </details>}
         {job.error&&<p>{job.error}</p>}
         {job.status==='dead'&&<button disabled={busy} onClick={()=>jobAction(job.id,'retry')}>Retry job</button>}
         {['queued','running','dead'].includes(job.status)&&
@@ -200,6 +210,7 @@ export function Dashboard(){
         <label>Origin<input name="origin" maxLength={180} required/></label>
         <label>Attribution<input name="attribution" maxLength={1000}/></label>
         <label><input name="confirmed" type="checkbox" required/> I confirm authorization for playback</label>
+        <label><input type="checkbox" name="transcode"/> Generate private bitrate renditions</label>
         <button disabled={busy}>Queue validation</button>
       </form>}
     </section>}

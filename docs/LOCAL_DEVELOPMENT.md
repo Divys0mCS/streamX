@@ -421,3 +421,29 @@ For targeted tests set `STREAMX_TEST_REDIS_URL` to disposable loopback Redis
 and use the ordinary disposable PostgreSQL URL. Run `uv run pytest -q
 tests/test_media_jobs.py tests/test_ingest.py`. The optional Moto S3 test
 uses its existing environment setting.
+
+## P2.3 private renditions
+
+Upgrade to migration `0008_private_renditions` and restart the API and worker.
+Select **Generate private bitrate renditions** in the upload form.
+`STREAMX_RENDITION_HEIGHTS` accepts a comma-separated subset of
+`360,480,720,1080`. The defaults use 800, 1400, 2800 and 5000 kbps video
+targets respectively at 24 fps. Oversized profiles are skipped. A source
+below the lowest configured height is rejected. Use the existing H.264/AAC
+MP4 ingest profile with square pixels and no rotation. The encoder retains
+up to eight audio tracks, converts supported text subtitles to MP4 text,
+and creates one JPEG thumbnail.
+
+A rendition job accepts up to ten minutes of source video, budgets 240 seconds for
+encoding and validation, and caps a rendition at 128 MiB and the combined
+video output at 384 MiB. FFmpeg uses two threads for video. Each Compose
+worker is limited to two CPUs and 1 GiB RAM. The worker polls the job lease
+during encoding and stops the active FFmpeg process on cancellation.
+Local outputs live under the private media root. S3 outputs use a dedicated
+private prefix. After a hard crash the worker reconciles the journaled
+attempt after its 15-minute grace period. The public player still uses the
+original registered source.
+
+The targeted suite is `uv run pytest -q tests/test_renditions.py
+tests/test_media_jobs.py` with the existing test PostgreSQL and Redis
+settings. Set `STREAMX_TEST_S3_ENDPOINT` to include the local Moto S3 test.

@@ -200,3 +200,12 @@ database outcome. Source registration and job completion commit together
 under a lease check. Expired or cancelled workers cannot publish.
 Validated output remains MP4. Dead jobs retain their inputs for explicit
 retry or discard.
+
+## ADR-028 · Private aligned rendition sets
+
+Keep rendition generation opt-in per upload. Encode bounded H.264/AAC MP4
+profiles at 24 fps with closed two-second GOPs and aligned timestamps.
+Reserve an attempt namespace in PostgreSQL before creating any output.
+Only expose its validation summary after the source and job commit with
+a current lease. Sweep abandoned attempt namespaces after their grace
+period. Playback continues to reference the existing source.

@@ -234,3 +234,8 @@ confirmation. Optional `X-Content-SHA256` verifies a caller-provided digest.
 The response returns the job ID and server-computed digest. A successful job exposes the registered source ID. The public
 `GET /api/v1/catalogue/titles/{slug}/provider` projection includes only
 published metadata. Provider availability confers no playback authorization.
+
+P2.3 accepts `transcode=true` on admin uploads. Job status reports the
+requested heights and, after validation, private rendition dimensions,
+target bitrate, duration, size, checksums, keyframe timestamps, track counts,
+and thumbnail metadata. The status response carries no private object URL.

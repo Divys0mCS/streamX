@@ -2,6 +2,8 @@
 
 import logging
 from datetime import timedelta
+from time import monotonic
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -13,7 +15,8 @@ from ..ingest.models import AdminChange
 from ..media.register import register_source
 from ..media.s3 import S3Storage
 from ..media.storage import LocalStorage
-from .models import MediaJob
+from . import renditions
+from .models import MediaJob, RenditionSet
 from .staging import path_for, verify
 
 LEASE = timedelta(seconds=120)
@@ -94,6 +97,8 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
     written: list[str] = []
     object_store = None
     committed = False
+    manifest: dict[str, Any] | None = None
+    batch_started = False
     try:
         with factory.begin() as db:
             job = db.get(MediaJob, job_id)
@@ -109,13 +114,49 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
                 job.actor_id,
             )
             size, checksum = job.size, job.sha256
+            heights = job.rendition_heights
         path = path_for(job_id)
         verify(path, size, checksum)
-        with factory.begin() as db:
-            job = db.get(MediaJob, job_id, with_for_update=True)
-            if job is None or not owns(job, token):
-                return
-            job.progress = 35
+        if heights:
+            with factory.begin() as db:
+                job = db.get(MediaJob, job_id, with_for_update=True)
+                if job is None or not owns(job, token):
+                    return
+                db.add(
+                    RenditionSet(
+                        id=token,
+                        job_id=job_id,
+                        backend=backend,
+                        status="pending",
+                        cleanup_at=now() + renditions.CLEANUP_DELAY,
+                    )
+                )
+                batch_started = True
+
+            last_check = 0.0
+            previous = -1
+
+            def progress(value: int) -> None:
+                nonlocal last_check, previous
+                tick = monotonic()
+                if value == previous and tick - last_check < 1:
+                    return
+                with factory.begin() as db:
+                    job = db.get(MediaJob, job_id, with_for_update=True)
+                    if job is None or not owns(job, token):
+                        raise LostLease()
+                    job.progress = value
+                    job.lease_until = now() + LEASE
+                last_check, previous = tick, value
+
+            manifest = renditions.build(path, token, heights, backend, progress)
+            progress(95)
+        else:
+            with factory.begin() as db:
+                job = db.get(MediaJob, job_id, with_for_update=True)
+                if job is None or not owns(job, token):
+                    return
+                job.progress = 35
         object_store = S3Storage() if backend == "s3" else None
         with factory.begin() as db:
             source = register_source(
@@ -133,6 +174,12 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
                 raise LostLease()
             if not authorized(user):
                 raise ValueError("Submitting administrator is no longer active.")
+            if manifest is not None:
+                batch = db.get(RenditionSet, token, with_for_update=True)
+                if batch is None:
+                    raise LostLease()
+                batch.status = "ready"
+                batch.manifest = manifest
             finish(job, "succeeded")
             job.source_id = source
             job.progress = 100
@@ -144,28 +191,35 @@ def process(factory: sessionmaker[Session], job_id: UUID) -> None:
         committed = True
         cleanup(job_id)
     except Exception as exc:
-        if not committed:
-            for key in written:
-                try:
-                    if object_store:
-                        object_store.delete(key)
-                    else:
-                        LocalStorage.configured().path(key).unlink(missing_ok=True)
-                except (OSError, ValueError):
-                    logger.warning("Media cleanup failed for job %s", job_id)
-        if isinstance(exc, LostLease):
-            return
         with factory.begin() as db:
             job = db.get(MediaJob, job_id, with_for_update=True)
-            if job is not None and owns(job, token):
+            # A lost connection after COMMIT can mean the outcome already persisted.
+            batch = db.get(RenditionSet, token) if batch_started else None
+            if (
+                committed
+                or (batch is not None and batch.status == "ready")
+                or (not batch_started and job is not None and job.status == "succeeded")
+            ):
+                return
+            if not isinstance(exc, LostLease) and job is not None and owns(job, token):
                 if isinstance(exc, (ValueError, FileNotFoundError)):
                     failed(
                         job,
-                        "Specimen is missing, changed or failed media validation.",
+                        "Specimen or rendition failed media validation.",
                         permanent=True,
                     )
                 else:
                     logger.warning(
                         "Retryable media processing failure for job %s", job_id
                     )
-                    failed(job, "Processing service unavailable.")
+                    failed(job, "Processing service unavailable or timed out.")
+        for key in written:
+            try:
+                if object_store:
+                    object_store.delete(key)
+                else:
+                    LocalStorage.configured().path(key).unlink(missing_ok=True)
+            except (OSError, ValueError):
+                logger.warning("Media cleanup failed for job %s", job_id)
+        if batch_started:
+            renditions.discard(factory, token)
