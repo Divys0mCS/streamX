@@ -119,3 +119,17 @@ source. The browser requests every object through the existing authenticated
 same-origin path. Renewal preserves the package and URL. HLS.js drives
 adaptive selection and optional manual controls. Native HLS handles
 selection on browsers without supported Media Source Extensions.
+
+### P3.1 private rooms
+
+PostgreSQL owns room lifetime, playable association, host ownership and
+membership. Each API process checks the login cookie, Origin, membership
+and playable eligibility before accepting a WebSocket. It releases database
+connections between checks. Media delivery continues through the existing
+playback service. Room sockets carry presence and heartbeat frames.
+
+Redis uses the `streamx:rooms:v1:` namespace for temporary presence,
+rate counters and Pub/Sub invalidations. Instances reload authoritative
+snapshots after invalidations and check again every five seconds. Redis
+Streams processing retains its existing keys and consumer groups. Each
+socket sends directly with a deadline and bounded protocol buffers.

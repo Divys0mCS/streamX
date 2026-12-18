@@ -38,6 +38,7 @@ jobs:
             sleep 1
           done
           export STREAMX_TEST_REDIS_URL=redis://127.0.0.1:16379/0
+          export STREAMX_TEST_ROOMS_REDIS_URL=redis://127.0.0.1:16379/1
           STREAMX_TEST_DATABASE_URL="postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_test" uv run pytest -q
           docker exec streamx-ci-pg createdb -U streamx streamx_ci_browser
           echo "STREAMX_DATABASE_URL=postgresql+psycopg://streamx:$pg_password@127.0.0.1:15432/streamx_ci_browser" >> "$GITHUB_ENV"

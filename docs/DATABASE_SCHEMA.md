@@ -284,3 +284,13 @@ Playback sessions reference a source and the login/user pair through a
 composite foreign key. Deleting a login removes dependent
 playback sessions. Sources with dependent sessions cannot be deleted. Registry timestamps and rights expiration allow selection
 to fail closed.
+
+### P3.1 private watch-party rooms
+
+Migration `0010_watch_rooms` adds `watch_rooms` and `watch_room_members`.
+A room references its host user and playable, with an expiration and
+optional closure timestamp. Only the SHA-256 digest of the random
+invitation is stored. The membership primary key is `(room_id, user_id)`.
+Deleting a parent user, room or playable cascades through its dependent
+room records. Room updates use PostgreSQL row locks for membership and
+capacity enforcement. Presence leases remain in Redis.

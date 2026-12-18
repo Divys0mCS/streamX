@@ -7,6 +7,7 @@ from app.ingest.models import AdminChange, ImportedMetadata  # noqa: F401
 from app.jobs.models import MediaJob, RenditionSet  # noqa: F401
 from app.library import ViewingProgress, WatchlistItem  # noqa: F401
 from app.media.models import MediaSource, PlaybackSession  # noqa: F401
+from app.rooms.models import Membership, Room  # noqa: F401
 from app.db.models import Base
 from app.db.session import database_url, engine_for
 

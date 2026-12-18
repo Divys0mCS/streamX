@@ -44,7 +44,7 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
    <p>{t.countries.map(v=>label(v,refs)).join(', ')} · {t.classification}{mediaMinutes(t.duration_ms)}</p>
    <WatchlistButton id={t.id}/>
    {t.official_destination?.startsWith('https://')&&<a href={t.official_destination} target="_blank" rel="noopener noreferrer">Official viewing destination (external)</a>}
-   {t.playback_available&&t.playable_id?<Link className="button" href={'/watch/'+t.playable_id}>Play title</Link>:<p>{t.type==='movie'?'Playback unavailable. This entry is published for discovery.':'Choose an episode to check playback.'}</p>}
+   {t.playback_available&&t.playable_id?<><Link className="button" href={'/watch/'+t.playable_id}>Play title</Link> <Link href={'/rooms?playable='+t.playable_id}>Host a watch party</Link></>:<p>{t.type==='movie'?'Playback unavailable. This entry is published for discovery.':'Choose an episode to check playback.'}</p>}
   </section>
   {metadata&&<section><h2>Credits and provider availability</h2>
     <TmdbCredit/><p><a href={metadata.url}>Metadata on TMDB</a></p>
@@ -61,7 +61,7 @@ async function Details({path,slug,raw}:{path:string;slug:string;raw:RawQuery}){
    {seasonPage>1&&<Link href={pathname+'?seasons_page='+(seasonPage-1)}>Previous seasons</Link>}
    {parts.length===50&&seasonPage<1000&&<Link href={pathname+'?seasons_page='+(seasonPage+1)}>Next seasons</Link>}</div>
    {chosen?<><h3>{chosen.name}</h3>{entries.length?<ol>{entries.map(e=><li key={e.id} className="empty">
-    <strong>Episode {e.number} · {e.name}</strong><p>{e.synopsis??'No episode synopsis available.'}</p><p>{e.playback_available?'Available':'Playback unavailable'}{mediaMinutes(e.duration_ms)}</p>{e.playable_id&&e.playback_available&&<Link className="button" href={'/watch/'+e.playable_id}>Play episode {e.number}</Link>}</li>)}</ol>:<p>No episodes on this page.</p>}
+    <strong>Episode {e.number} · {e.name}</strong><p>{e.synopsis??'No episode synopsis available.'}</p><p>{e.playback_available?'Available':'Playback unavailable'}{mediaMinutes(e.duration_ms)}</p>{e.playable_id&&e.playback_available&&<><Link className="button" href={'/watch/'+e.playable_id}>Play episode {e.number}</Link> <Link href={'/rooms?playable='+e.playable_id}>Host a watch party</Link></>}</li>)}</ol>:<p>No episodes on this page.</p>}
     <div className="chips">{[episodePage>1&&episodePage-1,entries.length===50&&episodePage<1000&&episodePage+1].flatMap(n=>n?[<Link key={n} href={pathname+'?'+new URLSearchParams({season:chosen.id,seasons_page:String(seasonPage),episodes_page:String(n)})}>{n<episodePage?'Previous episodes':'Next episodes'}</Link>]:[])}</div>
     </>:<p>No seasons on this page.</p>}
   </section>}

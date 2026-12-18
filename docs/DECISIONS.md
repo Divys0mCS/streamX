@@ -223,3 +223,12 @@ Existing rendition sets are packaged when the authorized source specimen
 is submitted again with transcoding enabled. Native HLS controls are
 browser-dependent. Existing remote MP4 and single-rendition HLS remain
 provider-direct.
+
+## ADR-030 · Authoritative private rooms with transient presence
+
+Use PostgreSQL for membership and a distinct Redis Pub/Sub namespace
+for cross-instance invalidation. Recheck database authorization on
+snapshots and on a short timer. Track each connection separately so
+closing one tab preserves any other live connection from that user.
+Use opaque, high-entropy invitation codes and persist only their hashes.
+Keep playback on its existing HTTP authorization path.

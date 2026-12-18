@@ -256,3 +256,28 @@ and package membership. Responses are private and non-cacheable. GET and HEAD
 support full or single-range responses (200, 206, 416). Anonymous requests
 return 401. Ineligible sessions and unknown objects return 404.
 The existing MP4 and single-rendition routes remain available.
+
+## P3.1 private rooms
+
+`GET /api/v1/rooms` lists the current user's open rooms.
+`POST /api/v1/rooms` accepts `playable_id` and returns the room plus a
+one-time-displayed invitation code. `POST /api/v1/rooms/join` accepts
+`invitation` and returns the room for the authenticated member.
+`POST /api/v1/rooms/{id}/leave` removes a participant. Hosts use
+`DELETE /api/v1/rooms/{id}` to close the room. Writes require the existing
+CSRF token and allowed Origin. Unknown, private and ineligible rooms
+return 404. Role violations return 403, room capacity conflicts return 409
+and excessive writes return 429. Room operations are limited to 24 writes
+per account per minute. Rooms expire after eight hours and support up to
+12 members including the host.
+
+`/api/v1/rooms/{id}/socket` requires the login cookie and an exact allowed
+Origin. Clients send `{"version":1,"type":"ping"}` every 15 seconds.
+The server responds with `pong` and sends version 1 `snapshot` events
+containing the room and participant display names, roles and online status.
+No message is accepted for room mutation or playback control. Frames are
+limited to 1 KiB in the application and 12 inbound frames per 10 seconds.
+The server closes idle sockets after 45 seconds and rechecks login
+and membership within five seconds. Established sockets close with
+4401 on login revocation or expiry and 4404 on closure or loss of access.
+Redis invalidations are best effort and have no replay history.

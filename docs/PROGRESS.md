@@ -654,3 +654,26 @@ authentication, MP4 and HLS resume, private viewing history, and
 completion passed. The adaptive Chromium and production build evidence
 above applies to the unchanged implementation. See the
 [v0.2.0 release notes](RELEASE_NOTES_0.2.0.md) for upgrade and compatibility details.
+
+## P3.1 private watch-party rooms
+
+Based on merged P2.4 at `25acbd6`. Added migration `0010_watch_rooms`,
+invitation-based membership and host closure, login-authenticated
+WebSockets, and Redis Pub/Sub presence separate from processing jobs.
+The web app supports creating and joining rooms and displays connection
+and participant state. Playback stays independent.
+
+The room and database validation passed 28 tests with PostgreSQL and Redis,
+including two API instances, expiry and logout, disconnection, room isolation,
+publication checks, frame limits, and Alembic migration and drift checks.
+Chromium verified desktop and mobile creation, joining, reconnecting, leaving
+and closing. Ruff, strict mypy, ESLint, TypeScript, the production frontend
+build and Compose configuration validation passed. Hosted CI, production WSS
+termination and the full suite remain for the checkpoint.
+Eight additional media-worker and HLS playback regression tests passed.
+
+P3.1 checkpoint: 101 API tests passed using PostgreSQL, Redis, FFmpeg
+and Moto. Room and worker regressions used separate Redis logical
+databases and distinct names. Hosted CI now runs the room tests using
+the same separation. The desktop/mobile Chromium and build evidence
+above applies to the unchanged application code.

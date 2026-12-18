@@ -10,4 +10,6 @@ uvicorn.run(
     log_level=settings.log_level.lower(),
     access_log=False,
     proxy_headers=False,
+    ws_max_size=4096,
+    ws_max_queue=4,
 )

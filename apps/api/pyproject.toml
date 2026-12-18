@@ -13,6 +13,7 @@ dependencies = [
     "redis==7.2.1",
     "sqlalchemy==2.0.51",
     "uvicorn==0.52.1",
+    "websockets==16.0",
 ]
 
 [dependency-groups]
