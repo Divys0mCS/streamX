@@ -83,26 +83,30 @@ def run() -> None:
             identifier = path.split("?")[0]
             base = WEB + f"/live-api/broadcasts/{identifier}/"
             publish = command(path, 75)
-            publish[-1] = publish[-1].replace(":11935/", ":1935/")
             with subprocess.Popen(
-                ["docker", "exec", "streamx-p43-test-live-1", *publish],
+                publish,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             ) as publisher:
                 try:
                     try:
                         viewer.get_by_role("button", name="Watch " + name).click(
-                            timeout=22000
+                            timeout=30000
                         )
                     except TimeoutError:
-                        if publisher.poll() is not None:
+                        if attempt and publisher.poll() is not None:
                             out = publisher.communicate()[1].decode(errors="replace")
                             raise RuntimeError(
                                 out.replace(path, "[redacted]")
                             ) from None
                         if attempt:
                             raise
-                        expect(viewer.get_by_text("failed", exact=True)).to_be_visible()
+                        expect(
+                            viewer.get_by_role("listitem")
+                            .filter(has_text=name)
+                            .get_by_text("failed", exact=True)
+                        ).to_be_visible()
+                        admin.get_by_role("button", name="Refresh channels").click()
                         continue
                     video = viewer.locator("video")
                     viewer.wait_for_function(
@@ -155,10 +159,24 @@ def run() -> None:
             admin.get_by_role("button", name="Refresh channels").click()
             admin.wait_for_timeout(500)
         expect(approval).to_be_visible()
-        playable = viewer.request.get(
-            WEB.replace(":13066", ":18166")
-            + "/api/v1/catalogue/titles/the-last-monsoon"
-        ).json()["playable_id"]
+        playable = subprocess.check_output(
+            [
+                "docker",
+                "exec",
+                "streamx-p43-test-postgres-1",
+                "psql",
+                "-U",
+                "streamx",
+                "-d",
+                "streamx",
+                "-Atc",
+                "SELECT p.id FROM playables p JOIN titles t ON t.id=p.movie_id "
+                "WHERE t.slug='the-last-monsoon'",
+            ],
+            text=True,
+            timeout=10,
+        ).strip()
+        assert re.fullmatch(r"[0-9a-f-]{36}", playable)
         approval.get_by_label("VOD playable ID").fill(playable)
         approval.get_by_label("Replay rights holder").fill("Synthetic owner")
         approval.get_by_label("Replay license").fill("Test license")
@@ -175,10 +193,72 @@ def run() -> None:
             viewer.wait_for_timeout(500)
             viewer.reload()
         viewer.get_by_role("link", name="Play title").click()
-        viewer.get_by_role("button", name="Start playback").click()
+        with viewer.expect_response(
+            lambda response: response.request.method == "POST"
+            and urlsplit(response.url).path.rstrip("/") == "/playback-api"
+        ) as playback:
+            viewer.get_by_role("button", name="Start playback").click()
+        playback_id = playback.value.json()["id"]
+        assert re.fullmatch(r"[0-9a-f-]{36}", playback_id)
         viewer.wait_for_function("document.querySelector('video')?.readyState >= 2")
         viewer.locator("video").evaluate("(v)=>v.play()")
         viewer.wait_for_function("document.querySelector('video').currentTime > .3")
+        replay_played = subprocess.check_output(
+            [
+                "docker",
+                "exec",
+                "streamx-p43-test-postgres-1",
+                "psql",
+                "-U",
+                "streamx",
+                "-d",
+                "streamx",
+                "-Atc",
+                "SELECT EXISTS (SELECT 1 FROM live_broadcasts b "
+                "JOIN media_jobs j ON j.id=b.replay_job_id "
+                "JOIN playback_sessions s ON s.source_id=j.source_id "
+                f"WHERE b.id='{identifier}' AND s.id='{playback_id}' "
+                "AND j.status='succeeded')",
+            ],
+            text=True,
+            timeout=10,
+        ).strip()
+        assert replay_played == "t"
+        admin.get_by_label("Rights note").fill("Authorized synthetic restart")
+        admin.get_by_label("I confirm this stream is authorized.").check()
+        admin.get_by_label("Retain a private replay excerpt for approval").uncheck()
+        admin.get_by_role("button", name="Schedule broadcast").click()
+        replacement = admin.get_by_label("Publisher stream path").input_value()
+        assert replacement.split("?")[0] != identifier
+        viewer.goto(WEB + "/live-tv")
+        started = monotonic()
+        with subprocess.Popen(
+            command(replacement, 30),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ) as publisher:
+            try:
+                viewer.get_by_role("button", name="Watch " + name).click(timeout=30000)
+                restarted = viewer.locator("video")
+                viewer.wait_for_function(
+                    "document.querySelector('video')?.readyState >= 2"
+                )
+                restarted.evaluate("(v)=>v.play()")
+                viewer.wait_for_function(
+                    "document.querySelector('video').currentTime > .3"
+                )
+                assert viewer.request.get(base + "live.m3u8").status == 404
+                print(
+                    f"Replacement broadcast reached playback in {monotonic() - started:.2f}s"
+                )
+                publisher.kill()
+                publisher.wait(timeout=5)
+                expect(
+                    viewer.get_by_text("This broadcast has ended", exact=False)
+                ).to_be_visible(timeout=25000)
+            finally:
+                if publisher.poll() is None:
+                    publisher.kill()
         print(
             "Chromium guide, pause/rewind/resume, live edge, expired segment, interruption and approved VOD replay passed"
         )

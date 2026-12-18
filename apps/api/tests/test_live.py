@@ -3,12 +3,18 @@
 # ruff: noqa: F811
 from datetime import timedelta
 import subprocess
+from http.server import HTTPServer
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from pathlib import Path
 from uuid import UUID
 
 import pytest
-from sqlalchemy import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, event
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 from test_database import engine, seeded  # noqa: F401
 from test_identity import address, client, connect, headers, login, register  # noqa: F401
 from test_ingest import admin_login
@@ -17,6 +23,7 @@ from test_media_jobs import transport  # noqa: F401
 from app.jobs import worker
 from app.jobs.models import MediaJob
 from app.live.replay import archive_path, capture, reconcile
+from app.live import worker as live_worker
 from app.live.worker import encoder
 from app.media.models import MediaSource
 from app.media.register import playable_for
@@ -27,6 +34,39 @@ from app.live.service import claim, digest, dvr_limits
 
 ADMIN = "/api/v1/admin/live"
 PUBLIC = "/api/v1/live"
+
+
+def test_publish_callback_denies_failed_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = sessionmaker()
+
+    def fail_commit(_session: Session) -> None:
+        raise SQLAlchemyError("simulated commit failure")
+
+    event.listen(factory, "before_commit", fail_commit)
+    monkeypatch.setattr(live_worker, "claim", lambda *_: True)
+    with HTTPServer(
+        ("127.0.0.1", 0), live_worker.notifier(factory, "fixture")
+    ) as server:
+        server.timeout = 3
+        listener = Thread(target=server.handle_request)
+        listener.start()
+        data = urlencode(
+            {
+                "app": "live",
+                "name": "12345678-1234-1234-1234-123456789abc",
+                "key": "fixture",
+            }
+        ).encode()
+        request = Request(f"http://127.0.0.1:{server.server_port}/publish", data=data)
+        try:
+            with pytest.raises(HTTPError) as rejected:
+                urlopen(request, timeout=3).close()
+            assert rejected.value.code == 403
+            rejected.value.close()
+        finally:
+            listener.join(timeout=4)
 
 
 def test_live_authorization_and_states(

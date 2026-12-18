@@ -871,3 +871,33 @@ could not complete because PyPI returned HTTP 503 for jmespath metadata.
 Generated live segments and staging files are ignored under the private
 local media directory. The [v0.4.0 notes](RELEASE_NOTES_0.4.0.md) carry
 forward the earlier P4.2 loopback measurements and their limits.
+
+### Phase 4 RTMP stabilization
+
+On merged main at `955c25f`, the standalone live worker received the
+publisher callback but SQLAlchemy could not resolve the broadcast's replay
+job foreign key during flush. The callback had prepared HTTP 204 before
+commit, so nginx admitted the publisher although the claim rolled back.
+Load the worker's dependent models explicitly and acknowledge publication
+only after the transaction commits. A callback regression asserts HTTP 403
+on commit failure.
+
+The five affected live API tests passed with PostgreSQL and Redis.
+Ruff and strict mypy passed. A fresh `pip-audit` run against the locked
+production dependency export reported no known vulnerabilities.
+
+A separate startup trace found FFmpeg sometimes probed an audio-only
+input before video arrived. The relay now waits for a video keyframe.
+FFmpeg uses a bounded two-second probe and can retry twice within the
+existing startup deadline. The loopback Chromium workflow uses the
+published RTMP port and a disposable seeded catalogue. It verifies
+the replay's exact source against the resulting playback session.
+
+Ran `STREAMX_WEB_URL=http://127.0.0.1:13066 apps/api/.venv/bin/python apps/web/tests/live_dvr_browser.py`
+against the isolated Compose lab. Chromium passed RTMP publication,
+live HLS, pause/rewind/resume, return-to-live, expired segment rejection,
+admin interruption, replacement playback and abrupt publisher loss.
+The replay job succeeded and Chromium played that exact source. The
+replacement reached playback in 8.18 seconds. This is loopback startup,
+not production latency. Production RTMPS, remote network recovery and
+Safari were outside this checkpoint.
