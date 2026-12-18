@@ -206,3 +206,22 @@ broadcast becomes unavailable. For temporary viewer failures, HLS.js
 retries with a bounded backoff and can seek back near the live edge.
 The timeline is local to each broadcast ID. A publisher that loses its
 connection needs a fresh schedule and key.
+
+### P4.3 Program guide, DVR and replay
+
+Channel schedules are independent of encoder state. Scheduled times are stored
+as absolute instants and shown in the viewer's timezone. The DVR uses the same
+protected rolling HLS playlist and segment URLs as live playback. Pause and
+seek are constrained to the player's current seekable window.
+
+Opted-in broadcasts can retain a short private excerpt. An administrator must
+approve the replay with separate rights and select a VOD playable. The excerpt
+enters the existing ingestion queue, validation and source-registration flow.
+The private copy expires automatically. Once published, the VOD object follows
+the existing storage lifecycle, while playback is bounded by approved rights.
+
+The supported Phase 4 development topology is one live worker and one
+active broadcast per database. The API mounts live output read-only.
+The live worker owns segment and private excerpt cleanup. Publisher
+restart creates a new broadcast identity and timeline. The VOD worker
+processes approved replays independently of live delivery.

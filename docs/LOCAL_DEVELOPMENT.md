@@ -643,3 +643,27 @@ If the initial broadcast reaches Failed before producing HLS, schedule a
 new broadcast and use its new publisher key. The local checkpoint observed
 an intermittent first-publish failure after a cold relay start. Root cause
 and production ingest reliability remain unverified.
+
+### P4.3 Guide, DVR and replay
+
+Apply the latest migrations and start the existing database, live and
+processing Compose profiles. In the root `.env` on Linux or Windows
+PowerShell, set `STREAMX_LIVE_DVR_SECONDS=18` and
+`STREAMX_LIVE_DVR_MIB=48` before recreating the live service. The accepted
+ranges are 12–120 seconds and 8–48 MiB. The effective window uses whole
+two-second segments and may be shortened by the storage budget.
+
+In Admin → Live, select a channel and add a program using local times.
+Schedule an authorized synthetic broadcast with replay retention enabled.
+In Live TV, open the guide and then watch to try Pause, Rewind, Resume and
+Go live. Stop the broadcast and refresh the admin channel list. Approve the
+retained excerpt with an existing VOD playable ID, provenance and a rights
+attestation. Run the processing worker to validate and register the clip.
+
+Replay capture uses at most 15 retained segments and 16 MiB per excerpt, with
+128 MiB total private archive storage and a 24-hour approval deadline.
+
+Before upgrading a Phase 4 installation, back up PostgreSQL and the private
+media store. Apply migration `0014_live_guide_replay` before starting the
+live profile. Keep RTMP loopback-only in development. After a failed
+broadcast, schedule a replacement and use its newly issued credential.

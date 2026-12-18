@@ -16,9 +16,13 @@ async function admin(request:NextRequest,context:Context):Promise<Response>{
   const job=uuid.test(id)&&area==='jobs'&&((parts.length===2&&method==='GET')||(parts.length===3&&method==='POST'&&['retry','cancel'].includes(parts[2])));
   const live=area==='live'&&(
     parts.length===2&&id==='channels'&&['GET','POST'].includes(method)||
+    parts.length===2&&id==='replays'&&method==='GET'||
     id==='channels'&&uuid.test(parts[2]??'')&&method==='POST'&&
       (parts.length===3||parts.length===4&&parts[3]==='broadcast')||
-    id==='broadcasts'&&parts.length===3&&uuid.test(parts[2])&&method==='DELETE'
+    id==='channels'&&uuid.test(parts[2]??'')&&parts[3]==='programs'&&
+      (parts.length===4&&['GET','POST'].includes(method)||parts.length===5&&uuid.test(parts[4])&&method==='DELETE')||
+    id==='broadcasts'&&uuid.test(parts[2]??'')&&
+      (parts.length===3&&method==='DELETE'||parts.length===4&&parts[3]==='replay'&&method==='POST')
   );
   if(!allowed&&!upload&&!job&&!live)return new Response(null,{status:404});
   const headers=new Headers();
