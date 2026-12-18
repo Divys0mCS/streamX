@@ -25,6 +25,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ..auth.routes import now
 from ..db.session import engine_for
+from ..jobs import models as job_models  # noqa: F401  (broadcast replay foreign key)
+from ..media import models as media_models  # noqa: F401  (job source foreign key)
 from .models import Broadcast
 from .replay import REPLAY_AGE, archive_path, capture, reconcile
 from .service import claim, dvr_limits, finish, live_root, ready
@@ -55,6 +57,8 @@ rtmp {{
     ping_timeout 10s;
     application live {{
       live on;
+      wait_video on;
+      wait_key on;
       record off;
       drop_idle_publisher 12s;
       on_publish http://127.0.0.1:{CALLBACK}/publish;
@@ -96,9 +100,9 @@ def encoder(
         "-rw_timeout",
         "12000000",
         "-probesize",
-        "512000",
+        "1048576",
         "-analyzeduration",
-        "1000000",
+        "2000000",
         "-threads",
         "2",
         "-f",
@@ -237,13 +241,18 @@ def notifier(
                     raise ValueError("Invalid broadcast name")
                 if self.path == "/publish":
                     with factory.begin() as db:
-                        if claim(db, identifier, fields["key"][0]):
-                            status = 204
+                        accepted = claim(db, identifier, fields["key"][0])
+                    if accepted:
+                        status = 204
                 elif self.path == "/play" and compare_digest(
                     fields["internal"][0], access
                 ):
                     status = 204
-            except (KeyError, IndexError, ValueError, OSError, SQLAlchemyError):
+            except SQLAlchemyError as error:
+                logger.warning(
+                    "RTMP authorization database failure: %s", type(error).__name__
+                )
+            except (KeyError, IndexError, ValueError, OSError):
                 pass
             self.send_response(status)
             self.send_header("Content-Length", "0")
@@ -327,7 +336,7 @@ def supervise(
                         if (
                             not alive
                             and row.status == "scheduled"
-                            and attempts == 1
+                            and attempts < 3
                             and stamp - row.claimed_at < STARTUP
                         ):
                             # The relay may not have both tracks at the first pull.
