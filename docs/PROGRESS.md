@@ -763,3 +763,31 @@ active advisories for 33 resolved Python runtime releases. Those checks
 exclude container OS packages and bundled binaries. Credential-pattern
 and Git artifact checks passed. See the
 [v0.3.0 release notes](RELEASE_NOTES_0.3.0.md) for remaining limitations.
+
+## P4.1 live ingestion and channel management
+
+Based on merged P3.4 at `8483126` with both hosted checks green. Migration
+`0013_live_channels` adds channel and broadcast state. The live Compose
+service validates one-time RTMP publisher keys in PostgreSQL and supervises
+one bounded FFmpeg encoder. Live TV discovers published channels and uses
+session-authorized HLS.
+
+Four targeted PostgreSQL tests passed, covering live authorization and
+state transitions plus existing HLS playback. Alembic migration and drift
+checks, Ruff, strict mypy, ESLint, TypeScript and production builds passed.
+The Compose lab started the API, PostgreSQL, web and live encoder.
+Chromium played synthetic HLS 11.25 seconds after publisher launch,
+including discovery polling and initial buffering. The lab rejected an
+invalid RTMP key, denied anonymous HLS, and confirmed revocation blocked
+new media requests, stopped the publisher and removed generated output.
+
+The initial live relay configuration needed RTMP access logging disabled
+to run without write permission to system logs. The corrected configuration
+passed the loopback run. Production RTMPS, external publishers, live
+adaptive bitrates and horizontal ingest scale remain unverified.
+
+P4.1 checkpoint passed seven additional VOD tests covering MP4 delivery,
+authorization, source selection and the adaptive HLS ladder. It reused
+the passing live RTMP/Chromium, single-rendition HLS, migration, Compose
+and code-quality evidence for unchanged application files. Consolidated
+Phase 4 regressions remain for P4.3.

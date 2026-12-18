@@ -17,7 +17,6 @@ const catalogues = {
  search:['Search','Find titles by name, synopsis, genre, industry or original language.',{}],
 } satisfies Record<string,[string,string,Scope]>;
 const placeholders:Record<string,[string,string]>={
- 'live-tv':['Live TV','Live television integration is planned for Phase 4.'],
  watchlist:['Watchlist','Saving titles is planned for P1.7.'],
 };
 type Props={params:Promise<{route:string[]}>;searchParams:Promise<RawQuery>};

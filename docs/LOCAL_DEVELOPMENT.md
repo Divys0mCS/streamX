@@ -569,3 +569,49 @@ host media and staging directories before starting the worker. Verify
 local restart, run `compose restart api redis`, wait for the services to
 be healthy and verify the API and room page again. Leave the database and
 media volumes in place during restart checks.
+
+## P4.1 authorized live ingest
+
+Create a private writable live directory and set `STREAMX_HOST_LIVE_ROOT`.
+Use the usual development database, migration and cookie settings. Add
+the `live` profile to Compose, build `api web live`, apply
+`alembic upgrade head` and start the services. Enable the existing
+`processing` profile as well if you want the media workers and rooms.
+The optional build-trust override also supports the live image.
+
+In **Administration → Manage live channels**, create and publish a
+channel, attest to your rights and schedule a broadcast. Publish to
+`rtmp://127.0.0.1:1935/live/` followed by the displayed publisher path.
+An alternate host port can be configured with
+`STREAMX_COMPOSE_RTMP_PORT`. The endpoint is loopback-only. Keep the
+publisher path out of screenshots, logs, shell history and Git.
+
+For synthetic publishing, append the approved path via a temporary
+shell variable and use FFmpeg:
+
+```bash
+read -rs PUBLISH_PATH
+ffmpeg -v error -nostdin -re -f lavfi -i testsrc2=size=640x360:rate=24 \
+  -f lavfi -i sine=frequency=440:sample_rate=48000 -t 30 \
+  -c:v libx264 -preset ultrafast -tune zerolatency -g 48 -c:a aac \
+  -f flv "rtmp://127.0.0.1:1935/live/${PUBLISH_PATH}"
+unset PUBLISH_PATH
+```
+
+In PowerShell use `Read-Host -MaskInput` for the path and put the FFmpeg
+arguments on one line. Use **Live TV** from a signed-in viewer account.
+Revoke and stop the broadcast from the admin page. The fixed 360p profile
+uses two-second segments, a six-segment playlist, a one-hour runtime bound
+and container CPU, memory and PID limits. Live output is temporary.
+Publisher transport is plain RTMP on trusted loopback. External RTMPS,
+horizontal scale, adaptive live video and production ingest are unverified.
+
+The publisher credential is a short-lived bearer secret. Plain RTMP
+exposes it to anyone able to observe the ingest connection. Use only
+trusted loopback publishing. CLI publisher arguments can also expose it
+to sufficiently privileged local processes. Per-request authorization
+blocks future playlist and segment requests after revocation. Bytes
+already buffered by a viewer cannot be revoked. Media becomes unavailable
+if the encoder heartbeat is stale. Interrupted claimed broadcasts require
+a new schedule and key. Keep just one live worker per database and use
+container limits for untrusted media parsing.

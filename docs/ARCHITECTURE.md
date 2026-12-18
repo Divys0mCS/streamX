@@ -178,3 +178,14 @@ recovery. PostgreSQL is authoritative for room membership and timelines,
 Redis Pub/Sub distributes room invalidations, and Redis Streams keeps
 media work on its existing queue. Recovery rebuilds client state from
 snapshots and continues to use the existing media authorization boundary.
+
+### P4.1 live ingestion
+
+The optional Compose live service runs a private nginx-rtmp relay and
+one supervised FFmpeg child. The relay asks the loopback worker to
+authorize each publisher before admitting the stream. PostgreSQL owns
+channel publication, credential consumption and broadcast state. The
+worker encodes a fixed H.264/AAC profile and writes an atomic sliding HLS
+window. The API mounts the output read-only and authorizes every playlist
+and segment request with the existing login session. VOD delivery and
+watch-party control remain independent.
