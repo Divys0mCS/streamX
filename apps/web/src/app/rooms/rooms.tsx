@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {Player} from '../player';
+import {clockMs,playbackState,positionAt,type PlaybackState} from './sync';
 import {request} from '../../lib/account';
 
 type Role='host'|'participant';
@@ -33,36 +35,106 @@ function participants(message:unknown,room:string):Participant[]|null{
     ?event.participants:null;
 }
 
-function Presence({id,port}:{id:string;port:number}){
+function Presence({room,port,driftMs}:{room:Room;port:number;driftMs:number}){
+  const {id,role,playable_id}=room;
   const [status,setStatus]=useState('Connecting…');
   const [members,setMembers]=useState<Participant[]>([]);
   const [attempt,setAttempt]=useState(0);
+  const [state,setState]=useState<PlaybackState|null>(null);
+  const [offset,setOffset]=useState<number|null>(null);
+  const [pending,setPending]=useState(false);
+  const [notice,setNotice]=useState('');
+  const socketRef=useRef<WebSocket|null>(null);
+  const latest=useRef<PlaybackState|null>(null);
+  const inFlight=useRef(false);
+
   useEffect(()=>{
     const target=new URL('/api/v1/rooms/'+id+'/socket',window.location.href);
     target.protocol=window.location.protocol==='https:'?'wss:':'ws:';
     target.port=String(port);
     const socket=new WebSocket(target);
-    const ping=()=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({version:1,type:'ping'}));};
-    const timer=window.setInterval(ping,15000);
-    socket.onopen=()=>setStatus('Connected');
-    socket.onmessage=event=>{
-      try{const list=participants(JSON.parse(event.data),id);if(list)setMembers(list);}catch{/* Ignore invalid updates. */}
+    socketRef.current=socket;
+    let sent=0;
+    let bestRtt=Infinity;
+    const ping=()=>{
+      if(socket.readyState===WebSocket.OPEN){
+        sent=Math.round(clockMs());
+        socket.send(JSON.stringify({version:1,type:'ping',echo:sent}));
+      }
     };
-    socket.onclose=()=>{setStatus('Disconnected');setMembers([]);window.clearInterval(timer);};
+    const timer=window.setInterval(ping,15000);
+    socket.onopen=()=>{setStatus('Connected');ping();};
+    socket.onmessage=event=>{
+      try{
+        const message=JSON.parse(event.data);
+        if(message.version!==1)return;
+        if(message.type==='pong'){
+          const received=clockMs();
+          const rtt=received-sent;
+          if(message.echo===sent&&Number.isSafeInteger(message.server_at_ms)&&rtt>=0&&rtt<=bestRtt+50){
+            bestRtt=Math.min(bestRtt,rtt);
+            setOffset(message.server_at_ms-(sent+rtt/2));
+          }
+          return;
+        }
+        const list=participants(message,id);
+        if(list)setMembers(list);
+        if(!list&&message.type!=='playback_result')return;
+        const next=playbackState(message.playback);
+        if(next&&(!latest.current||next.sequence>latest.current.sequence)){
+          latest.current=next;
+          setState(next);
+        }
+        if(message.type==='playback_result'){
+          inFlight.current=false;setPending(false);
+          if(!message.accepted)setNotice(message.reason==='stale'?'Room playback changed. Try again.':
+            message.reason==='out_of_range'?'Choose a position inside the video.':'Only the host controls room playback.');
+        }
+      }catch{/* Ignore invalid updates. */}
+    };
+    socket.onclose=()=>{
+      setStatus('Disconnected');setMembers([]);setState(null);setOffset(null);
+      latest.current=null;inFlight.current=false;setPending(false);window.clearInterval(timer);
+    };
     return ()=>{
       window.clearInterval(timer);
       socket.onopen=null;socket.onmessage=null;socket.onclose=null;
-      socket.close();
+      socketRef.current=null;socket.close();
     };
   },[id,port,attempt]);
+
+  function send(action:'play'|'pause'|'seek',positionMs?:number){
+    const socket=socketRef.current;
+    const current=latest.current;
+    if(role!=='host'||inFlight.current||!current||socket?.readyState!==WebSocket.OPEN)return;
+    setNotice('');setPending(true);inFlight.current=true;
+    socket.send(JSON.stringify({version:1,type:'playback_command',action,
+      base_sequence:current.sequence,...(positionMs===undefined?{}:{position_ms:positionMs})}));
+  }
   return <section aria-label="Participants">
     <h2>Participants</h2><p role="status">{status}</p>
     {status==='Disconnected'&&<button type="button" onClick={()=>{setStatus('Connecting…');setAttempt(attempt+1);}}>Reconnect</button>}
     <ul>{members.map(member=><li key={member.id}>{member.display_name} · {member.role} · {member.online?'Online':'Offline'}</li>)}</ul>
+    {state&&<p>Room playback · {state.playing?'Playing':'Paused'} · Revision {state.sequence}</p>}
+    {notice&&<p role="status">{notice}</p>}
+    {role==='host'&&<div className="account-panel" aria-label="Room playback controls">
+      <button type="button" disabled={!state||pending} onClick={()=>send('play')}>Play for everyone</button>
+      <button type="button" disabled={!state||pending} onClick={()=>send('pause')}>Pause for everyone</button>
+      <form onSubmit={event=>{
+        event.preventDefault();
+        const value=Number(new FormData(event.currentTarget).get('position'));
+        if(Number.isFinite(value))send('seek',Math.round(value*1000));
+      }}>
+        <label>Seek position in seconds <input name="position" type="number" min="0" max="86400" step="0.01" required
+          placeholder={state?String(Math.floor(positionAt(state,clockMs()+(offset??0)))):undefined}/></label>
+        <button disabled={!state||pending}>Seek for everyone</button>
+      </form>
+    </div>}
+    <Player playable={playable_id} synchronization={{state:offset===null?null:state,offsetMs:offset??0,driftMs}}/>
   </section>;
 }
 
-export function Rooms({playable,port}:{playable:string|null;port:number}){
+export function Rooms({playable,port,driftMs}:{playable:string|null;port:number;driftMs:number}){
   const [rooms,setRooms]=useState<Room[]>([]);
   const [current,select]=useState<Room|null>(null);
   const [invite,setInvite]=useState('');
@@ -88,7 +160,7 @@ export function Rooms({playable,port}:{playable:string|null;port:number}){
     void change(async()=>{const room=await api<Room>('/join','POST',{invitation:code.trim()});setInvite('');setCode('');show(room);});
   }
   return <div className="shelves"><h1>Private watch parties</h1>
-    <p>Invite people to a private room. Each participant controls their own playback.</p>
+    <p>Invite people to a private room. The host controls the room timeline. Each viewer has their own player and media connection.</p>
     {error&&<p role="alert">{error} <Link href="/login">Sign in</Link></p>}
     {playable?<button className="button" type="button" disabled={busy} onClick={()=>void change(async()=>{
       const room=await api<Created>('','POST',{playable_id:playable});setInvite(room.invitation);show(room);
@@ -104,8 +176,7 @@ export function Rooms({playable,port}:{playable:string|null;port:number}){
     {current&&<section aria-label="Current room">
       <h2>Room {current.id.slice(0,8)}</h2>
       {invite&&<label>Share this invitation code <input readOnly value={invite} onFocus={event=>event.currentTarget.select()}/></label>}
-      <Presence key={current.id} id={current.id} port={port}/>
-      <p><Link href={'/watch/'+current.playable_id} target="_blank" rel="noopener">Open playback in a new tab</Link></p>
+      <Presence key={current.id} room={current} port={port} driftMs={driftMs}/>
       <button className="button" disabled={busy} onClick={()=>void change(async()=>{
         const path='/'+current.id;
         await api(path+(current.role==='host'?'':'/leave'),current.role==='host'?'DELETE':'POST');

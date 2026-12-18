@@ -28,7 +28,18 @@ from ..auth.routes import resolve, unauthorized
 from ..auth.security import TOKEN, AuthError, Cookies, csrf_for
 from ..db.session import request_session
 from . import service
-from .protocol import Create, Created, Join, Ping, Pong, RoomView, Snapshot
+from .protocol import (
+    Command,
+    Create,
+    Created,
+    Join,
+    Ping,
+    PlaybackResult,
+    Pong,
+    RoomView,
+    Snapshot,
+    incoming,
+)
 
 Db = Annotated[Session, Depends(request_session)]
 PREFIX = "streamx:rooms:v1:"
@@ -155,6 +166,10 @@ def router_for(origins: list[str]) -> APIRouter:
                     raise unauthorized()
                 return context[1].id
 
+        def apply(message: Command) -> PlaybackResult:
+            with factory.begin() as db:
+                return service.command(db, raw, room_id, message)
+
         async def touch(member: str) -> None:
             stamp = time()
             async with store.pipeline() as pipe:
@@ -206,12 +221,24 @@ def router_for(origins: list[str]) -> APIRouter:
                             await websocket.close(code=1008)
                             return
                         samples.append(now)
-                        Ping.model_validate_json(body)
-                        heartbeat = now
-                        await touch(member)
-                        await asyncio.wait_for(
-                            websocket.send_text(Pong().model_dump_json()), 3
-                        )
+                        message = incoming.validate_json(body)
+                        if isinstance(message, Ping):
+                            heartbeat = now
+                            await touch(member)
+                            pong = Pong(
+                                echo=message.echo,
+                                server_at_ms=int(time() * 1000)
+                                if message.echo is not None
+                                else None,
+                            )
+                            outgoing = pong.model_dump_json(exclude_none=True)
+                        else:
+                            result = await run_in_threadpool(apply, message)
+                            if result.accepted:
+                                with suppress(RedisError):
+                                    await store.publish(channel(room_id), "changed")
+                            outgoing = result.model_dump_json()
+                        await asyncio.wait_for(websocket.send_text(outgoing), 3)
                         receiver = asyncio.create_task(websocket.receive())
                     if now - checked >= CHECK_SECONDS or (
                         dirty and now - checked >= 0.5

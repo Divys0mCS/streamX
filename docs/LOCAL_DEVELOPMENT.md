@@ -496,3 +496,25 @@ channels are shared across logical databases. The `streamx:rooms:v1:`
 channel namespace, separate from media-worker stream names, prevents
 collisions inside this deployment. Use separate Redis instances or
 deployment-specific isolation for untrusted environments.
+
+### Synchronized playback
+
+After applying migration `0011_room_playback`, each member selects
+**Start playback** inside the room. The host uses **Play for everyone**,
+**Pause for everyone** or **Seek for everyone**. If the browser blocks
+autoplay, select **Enable synchronized playback**. Keep API and database
+clocks synchronized. The web server accepts `STREAMX_ROOMS_DRIFT_MS`
+(default 400, valid range 100–2000). Drift checks run about every 350 ms.
+Playback accuracy depends on the network, browser and media buffering.
+The room uses 1× playback. Native local transport changes are corrected
+against the room timeline and never become room commands.
+
+To reproduce the two-instance Chromium test, run two web/API pairs with a
+shared PostgreSQL database and private room Redis. Register a synthetic
+local HLS source for `the-last-monsoon` and an MP4 source for `ember-line`.
+Set `STREAMX_WEB_URL` and `STREAMX_SECOND_WEB_URL` to the two web origins
+and run `uv run --directory apps/api python ../web/tests/sync_browser.py`.
+
+For the adaptive-only variant, set `STREAMX_SYNC_ADAPTIVE=1` and register
+the three-rendition adaptive demo for `the-last-monsoon` with English
+and Spanish AAC tracks and a WebVTT subtitle track.

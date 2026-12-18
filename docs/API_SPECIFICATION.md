@@ -281,3 +281,19 @@ The server closes idle sockets after 45 seconds and rechecks login
 and membership within five seconds. Established sockets close with
 4401 on login revocation or expiry and 4404 on closure or loss of access.
 Redis invalidations are best effort and have no replay history.
+
+### P3.2 room playback
+
+Room snapshots include `playback` with `sequence`, `position_ms`, `playing`
+and `anchored_at_ms` (UTC Unix milliseconds). The expected position advances
+at 1× from the anchor while playing. A `ping` may provide an integer `echo`
+and then receives both the echo and `server_at_ms` in its `pong`.
+
+A host sends `{"version":1,"type":"playback_command","action":"seek",
+"base_sequence":0,"position_ms":3000}`. Actions are `play`, `pause` and
+`seek`. Only seek supplies a position, bounded by the verified source
+duration. A `playback_result` carries the latest state and an acceptance
+flag. Rejections identify stale sequences, missing host permission or an
+out-of-range target. Successful commands increment the sequence once.
+Participants ignore older revisions. The WebSocket grants room access
+only. Each viewer still needs an independent playback session.

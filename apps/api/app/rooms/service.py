@@ -9,9 +9,18 @@ from sqlalchemy.orm import Session
 from ..auth.models import User
 from ..auth.routes import now, resolve, unauthorized
 from ..auth.security import AuthError
+from ..db.models import MediaAsset
 from ..media.resolver import find
 from .models import Membership, Room
-from .protocol import Created, Participant, RoomView, Snapshot
+from .protocol import (
+    Command,
+    Created,
+    Participant,
+    PlaybackResult,
+    PlaybackState,
+    RoomView,
+    Snapshot,
+)
 
 ROOM_SIZE = 12
 USER_ROOMS = 24
@@ -122,12 +131,14 @@ def exit_room(db: Session, user: UUID, room_id: UUID, close: bool) -> None:
         db.delete(member)
 
 
-def snapshot(db: Session, token: str, room_id: UUID) -> Snapshot:
-    identity = resolve(db, token)
+def membership(
+    db: Session, token: str, room_id: UUID, *, lock: bool = False
+) -> tuple[Room, UUID]:
+    identity = resolve(db, token, lock=lock)
     if identity is None:
         raise unauthorized()
     user = identity[1].id
-    room = db.get(Room, room_id)
+    room = db.get(Room, room_id, with_for_update=lock)
     if (
         room is None
         or not open_room(room)
@@ -135,6 +146,56 @@ def snapshot(db: Session, token: str, room_id: UUID) -> Snapshot:
         or not find(db, playable=room.playable_id)
     ):
         raise available()
+    return room, user
+
+
+def playback(room: Room) -> PlaybackState:
+    return PlaybackState(
+        sequence=room.playback_sequence,
+        position_ms=room.playback_position_ms,
+        playing=room.playback_playing,
+        anchored_at_ms=int(room.playback_at.timestamp() * 1000),
+    )
+
+
+def command(db: Session, token: str, room_id: UUID, body: Command) -> PlaybackResult:
+    room, user = membership(db, token, room_id, lock=True)
+    if user != room.host_id:
+        return PlaybackResult(
+            accepted=False, reason="forbidden", playback=playback(room)
+        )
+    if body.base_sequence != room.playback_sequence:
+        return PlaybackResult(accepted=False, reason="stale", playback=playback(room))
+    durations = []
+    for source, _ in find(db, playable=room.playable_id):
+        asset = db.get(MediaAsset, source.asset_id) if source.asset_id else None
+        duration = asset.duration_ms if asset else source.verified_duration_ms
+        if duration:
+            durations.append(duration)
+    duration = min(durations, default=0)
+    if not duration or (body.position_ms is not None and body.position_ms >= duration):
+        return PlaybackResult(
+            accepted=False, reason="out_of_range", playback=playback(room)
+        )
+    stamp = db.execute(select(func.clock_timestamp())).scalar_one()
+    position = room.playback_position_ms
+    if room.playback_playing:
+        position += max(0, int((stamp - room.playback_at).total_seconds() * 1000))
+    if body.position_ms is not None:
+        position = body.position_ms
+    if body.action == "play" and position >= duration:
+        position = 0
+    room.playback_position_ms = min(position, duration)
+    room.playback_playing = body.action == "play" or (
+        body.action == "seek" and room.playback_playing
+    )
+    room.playback_at = stamp
+    room.playback_sequence += 1
+    return PlaybackResult(accepted=True, playback=playback(room))
+
+
+def snapshot(db: Session, token: str, room_id: UUID) -> Snapshot:
+    room, user = membership(db, token, room_id)
     members = db.execute(
         select(User.id, User.display_name)
         .join(Membership)
@@ -147,6 +208,7 @@ def snapshot(db: Session, token: str, room_id: UUID) -> Snapshot:
     )
     return Snapshot(
         room=view(room, user),
+        playback=playback(room),
         participants=[
             Participant(
                 id=member,
