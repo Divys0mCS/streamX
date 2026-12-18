@@ -1,0 +1,209 @@
+"""Two ASGI instances sharing real PostgreSQL and Redis."""
+
+# ruff: noqa: F811
+import os
+from datetime import timedelta
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, update
+from starlette.websockets import WebSocketDisconnect
+from test_database import engine, seeded  # noqa: F401
+from test_identity import ORIGIN, address, client, headers, login, register
+from test_playback import files, setup  # noqa: F401
+
+from app.auth.models import LoginSession, User
+from app.auth.routes import now
+from app.db.models import Title
+
+BASE = "/api/v1/rooms"
+WS = {"Origin": ORIGIN}
+
+
+@pytest.fixture
+def rooms_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    value = os.getenv("STREAMX_TEST_ROOMS_REDIS_URL")
+    if not value:
+        pytest.skip("Set STREAMX_TEST_ROOMS_REDIS_URL to disposable local Redis")
+    assert urlsplit(value).hostname in {"localhost", "127.0.0.1"}
+    monkeypatch.setenv("STREAMX_ROOMS_REDIS_URL", value)
+
+
+def signed_in(browser: TestClient) -> str:
+    email = address()
+    assert register(browser, email) == 202
+    assert login(browser, email) == 200
+    return email
+
+
+def room(browser: TestClient, playable: UUID) -> tuple[str, str]:
+    result = browser.post(
+        BASE, headers=headers(browser), json={"playable_id": str(playable)}
+    )
+    assert result.status_code == 201, result.text
+    return str(result.json()["id"]), str(result.json()["invitation"])
+
+
+def test_room_presence_across_instances(
+    setup: tuple[UUID, UUID, object], rooms_redis: None
+) -> None:
+    with client() as host, client() as guest:
+        signed_in(host)
+        signed_in(guest)
+        assert host.post(BASE, json={"playable_id": str(setup[0])}).status_code == 403
+        assert (
+            host.post(
+                BASE, headers=headers(host), json={"playable_id": str(uuid4())}
+            ).status_code
+            == 404
+        )
+        identifier, invitation = room(host, setup[0])
+        other, _ = room(guest, setup[0])
+        path = f"wss://localhost{BASE}/{identifier}/socket"
+        with (
+            pytest.raises(WebSocketDisconnect),
+            host.websocket_connect(path, headers={"Origin": "https://example.com"}),
+        ):
+            pytest.fail("Foreign origin accepted")
+        with (
+            pytest.raises(WebSocketDisconnect),
+            guest.websocket_connect(path, headers=WS),
+        ):
+            pytest.fail("Nonmember accepted")
+        with (
+            pytest.raises(WebSocketDisconnect),
+            host.websocket_connect(f"wss://localhost{BASE}/{other}/socket", headers=WS),
+        ):
+            pytest.fail("A member of another room was accepted")
+        with host.websocket_connect(path, headers=WS) as host_socket:
+            initial = host_socket.receive_json()
+            assert initial["version"] == 1 and initial["room"]["id"] == identifier
+            assert [p["role"] for p in initial["participants"]] == ["host"]
+            for _ in range(2):
+                joined = guest.post(
+                    BASE + "/join",
+                    headers=headers(guest),
+                    json={"invitation": invitation},
+                )
+                assert joined.status_code == 200
+            member = host_socket.receive_json()
+            assert len(member["participants"]) == 2
+            with guest.websocket_connect(path, headers=WS) as guest_socket:
+                assert guest_socket.receive_json()["room"]["role"] == "participant"
+                online = host_socket.receive_json()
+                assert all(p["online"] for p in online["participants"])
+                guest_socket.send_json({"version": 1, "type": "ping"})
+                assert guest_socket.receive_json() == {"version": 1, "type": "pong"}
+                assert (
+                    guest.delete(
+                        f"{BASE}/{identifier}", headers=headers(guest)
+                    ).status_code
+                    == 403
+                )
+            offline = host_socket.receive_json()
+            assert [
+                p["online"]
+                for p in offline["participants"]
+                if p["role"] == "participant"
+            ] == [False]
+            assert (
+                guest.post(
+                    f"{BASE}/{identifier}/leave", headers=headers(guest)
+                ).status_code
+                == 204
+            )
+            assert len(host_socket.receive_json()["participants"]) == 1
+            assert (
+                host.post(
+                    f"{BASE}/{identifier}/leave", headers=headers(host)
+                ).status_code
+                == 403
+            )
+            assert (
+                host.delete(f"{BASE}/{identifier}", headers=headers(host)).status_code
+                == 204
+            )
+            with pytest.raises(WebSocketDisconnect) as closed:
+                host_socket.receive_json()
+            assert closed.value.code == 4404
+        assert (
+            guest.post(
+                BASE + "/join", headers=headers(guest), json={"invitation": invitation}
+            ).status_code
+            == 404
+        )
+
+
+@pytest.mark.parametrize(
+    "action", ["logout", "expire", "unpublish", "oversize", "rate"]
+)
+def test_room_socket_rechecks(
+    setup: tuple[UUID, UUID, object], rooms_redis: None, seeded: Engine, action: str
+) -> None:
+    with client() as host, client() as anonymous:
+        email = signed_in(host)
+        identifier, _ = room(host, setup[0])
+        path = f"wss://localhost{BASE}/{identifier}/socket"
+        with (
+            pytest.raises(WebSocketDisconnect),
+            anonymous.websocket_connect(path, headers=WS),
+        ):
+            pytest.fail("Anonymous socket accepted")
+        with host.websocket_connect(path, headers=WS) as socket:
+            assert socket.receive_json()["type"] == "snapshot"
+            if action == "logout":
+                assert (
+                    host.post("/api/v1/auth/logout", headers=headers(host)).status_code
+                    == 204
+                )
+            elif action == "expire":
+                with seeded.begin() as connection:
+                    connection.execute(
+                        update(LoginSession)
+                        .where(
+                            LoginSession.user_id
+                            == User.__table__.select()
+                            .with_only_columns(User.id)
+                            .where(User.email == email)
+                            .scalar_subquery()
+                        )
+                        .values(
+                            expires_at=now() - timedelta(seconds=1),
+                            created_at=now() - timedelta(hours=1),
+                        )
+                    )
+            elif action == "unpublish":
+                with seeded.begin() as connection:
+                    connection.execute(
+                        update(Title)
+                        .where(Title.slug == "the-last-monsoon")
+                        .values(published=False)
+                    )
+            elif action == "oversize":
+                socket.send_text("x" * 1025)
+            else:
+                for _ in range(12):
+                    socket.send_json({"version": 1, "type": "ping"})
+                    assert socket.receive_json()["type"] == "pong"
+                socket.send_json({"version": 1, "type": "ping"})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert (
+                closed.value.code
+                == {
+                    "logout": 4401,
+                    "expire": 4401,
+                    "unpublish": 4404,
+                    "oversize": 1009,
+                    "rate": 1008,
+                }[action]
+            )
+        if action == "unpublish":
+            with seeded.begin() as connection:
+                connection.execute(
+                    update(Title)
+                    .where(Title.slug == "the-last-monsoon")
+                    .values(published=True)
+                )

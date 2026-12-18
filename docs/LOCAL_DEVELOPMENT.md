@@ -463,3 +463,36 @@ the repository root after starting the API, web application and worker.
 Set `STREAMX_WEB_URL`, `STREAMX_INGEST_BROWSER_DATABASE_URL` (Psycopg URL
 without the SQLAlchemy driver suffix) and `STREAMX_INGEST_BROWSER_MP4`.
 In PowerShell use `$env:NAME = "value"` for the same variables and command.
+
+## P3.1 private rooms
+
+Apply `uv run alembic upgrade head` from `apps/api` and configure
+`STREAMX_ROOMS_REDIS_URL` on each API instance. For native development use
+a private Redis URL, such as `redis://127.0.0.1:16379/1`. The Compose
+`processing` profile already provides Redis, with room keys in database 1
+and job keys in database 0 by default. Configure the same Redis instance
+for all room API processes.
+
+The browser connects to the configured API port on the same hostname as
+the web app, so the login cookie can authenticate the upgrade. Set
+`STREAMX_ROOMS_SOCKET_PORT` on the Next.js server if the browser-facing API
+port differs from 8100. Allow the exact web URL in `STREAMX_ORIGINS`.
+Use WSS when the web page uses HTTPS, with TLS termination that forwards
+WebSocket upgrades. The local Compose setup binds to loopback.
+
+Start with a published synthetic playable. Open its **Host a watch party**
+link and create a room. Share the invitation code privately and join from
+a separate signed-in account under **Watch parties**. Set
+`STREAMX_TEST_ROOMS_REDIS_URL` to disposable loopback Redis and use the usual
+disposable PostgreSQL database for `uv run pytest -q tests/test_rooms.py`.
+Use `$env:NAME = "value"` to set the same variables in PowerShell.
+
+Production WSS remains unverified. The current Origin validator and Compose
+bindings are loopback-only. A production rollout requires an explicit
+public-Origin policy, a TLS endpoint that forwards upgrades and preserves
+Origin, secure cookies, and proxy timeouts that accommodate room heartbeats.
+Verify those settings together before exposing room traffic. Redis Pub/Sub
+channels are shared across logical databases. The `streamx:rooms:v1:`
+channel namespace, separate from media-worker stream names, prevents
+collisions inside this deployment. Use separate Redis instances or
+deployment-specific isolation for untrusted environments.

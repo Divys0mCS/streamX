@@ -11,6 +11,8 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from redis import Redis
+from redis.asyncio import Redis as AsyncRedis
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -25,6 +27,8 @@ from .db.session import engine_for
 from .ingest.routes import router_for as ingest_router_for
 from .library import router_for as library_router_for
 from .media.routes import router_for as playback_router_for
+
+from .rooms.routes import router_for as rooms_router_for
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -76,12 +80,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         db_engine = engine_for(raw_database_url) if raw_database_url else None
         app.state.database_engine = db_engine
         app.state.database_sessions = sessionmaker(db_engine) if db_engine else None
+        room_url = os.getenv("STREAMX_ROOMS_REDIS_URL")
+        room_store = (
+            Redis.from_url(
+                room_url, socket_timeout=2, socket_connect_timeout=2, max_connections=12
+            )
+            if room_url
+            else None
+        )
+        room_async_store = (
+            AsyncRedis.from_url(
+                room_url,
+                decode_responses=True,
+                socket_timeout=2,
+                socket_connect_timeout=2,
+                max_connections=64,
+            )
+            if room_url
+            else None
+        )
+        app.state.room_store = room_store
+        app.state.room_async_store = room_async_store
         app.state.ready = True
         logger.info('{"event":"startup"}')
         try:
             yield
         finally:
             app.state.ready = False
+            if room_async_store is not None:
+                await room_async_store.aclose()
+            if room_store is not None:
+                room_store.close()
             if db_engine is not None:
                 db_engine.dispose()
             logger.info('{"event":"shutdown"}')
@@ -99,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(playback_router_for(config.origins))
     app.include_router(library_router_for(config.origins))
     app.include_router(ingest_router_for(config.origins))
+    app.include_router(rooms_router_for(config.origins))
 
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
         return JSONResponse(
@@ -124,6 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "/api/v1/playback/",
                 "/api/v1/library/",
                 "/api/v1/admin/",
+                "/api/v1/rooms",
             )
         )
         size = request.headers.get("content-length", "")
@@ -220,7 +251,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0009_adaptive_playback"]:
+                        if revisions == ["0010_watch_rooms"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

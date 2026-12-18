@@ -15,6 +15,7 @@ services:
     environment:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
       STREAMX_MEDIA_ROOT: /var/lib/streamx/media
+      STREAMX_ROOMS_REDIS_URL: ${STREAMX_COMPOSE_ROOMS_REDIS_URL:-redis://redis:6379/1}
       STREAMX_JOB_ROOT: /var/lib/streamx/jobs
       STREAMX_RENDITION_HEIGHTS: ${STREAMX_RENDITION_HEIGHTS:-360,480,720,1080}
       STREAMX_S3_BUCKET: ${STREAMX_S3_BUCKET:-}
@@ -36,6 +37,7 @@ services:
     build: ../apps/web
     environment:
       STREAMX_API_URL: http://api:8100
+      STREAMX_ROOMS_SOCKET_PORT: ${STREAMX_COMPOSE_API_PORT:-8100}
     ports:
       - "127.0.0.1:${STREAMX_COMPOSE_WEB_PORT:-3000}:3000"
     healthcheck:

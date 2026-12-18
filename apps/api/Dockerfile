@@ -28,4 +28,4 @@ CMD [".venv/bin/python", "-m", "app.jobs.worker"]
 
 FROM runtime AS api
 USER 65534
-CMD [".venv/bin/python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-proxy-headers"]
+CMD [".venv/bin/python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-proxy-headers", "--ws-max-size", "4096", "--ws-max-queue", "4"]
