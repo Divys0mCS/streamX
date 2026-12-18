@@ -26,6 +26,20 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
 USER 65534
 CMD [".venv/bin/python", "-m", "app.jobs.worker"]
 
+FROM worker AS live
+USER root
+RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
+    set -eu; \
+    set --; \
+    if [ -s /run/secrets/build_ca_bundle ]; then \
+      set -- -o Acquire::https::CAInfo=/run/secrets/build_ca_bundle; \
+    fi; \
+    apt-get "$@" update; \
+    apt-get "$@" install -y --no-install-recommends nginx libnginx-mod-rtmp; \
+    rm -rf /var/lib/apt/lists/*
+USER 65534
+CMD [".venv/bin/python", "-m", "app.live.worker"]
+
 FROM runtime AS api
 USER 65534
 CMD [".venv/bin/python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-proxy-headers", "--ws-max-size", "4096", "--ws-max-queue", "4"]

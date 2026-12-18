@@ -305,3 +305,12 @@ message/reporter key. Deleting a message cascades its reports. Existing
 open invitations expire at the earlier of room expiry or 30 minutes from
 upgrade. Downgrading deletes removed memberships before dropping their
 removal flags.
+
+### P4.1 live channels
+
+Migration `0013_live_channels` adds `live_channels` and `live_broadcasts`.
+Channel slugs are unique. Broadcasts reference their channel and track
+state, rights note, publish expiration, credential digest, claim time
+and worker heartbeat. A partial unique index reserves a single scheduled
+or live slot. Revocation clears the digest and closes the broadcast.
+Keys and direct publication URLs are absent from catalogue and audit data.

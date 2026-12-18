@@ -337,3 +337,22 @@ report bounded client measurements for the previous heartbeat interval.
 read carries no room state and lets clients distinguish a failed upgrade
 from revoked access. Dependency and heartbeat interruptions use retryable
 socket close code 1013. There is no event replay.
+
+### P4.1 live channels
+
+`GET /api/v1/live/channels` lists up to 50 published channels and their
+latest state: scheduled, live, offline or failed. `GET
+/api/v1/live/broadcasts/{id}/{name}` requires an active login session,
+a published channel and a live broadcast with a fresh worker heartbeat.
+Only `live.m3u8` and numbered MPEG-TS segments are served. Responses
+are non-cacheable.
+
+Administrators can list and create channels at `/api/v1/admin/live/channels`,
+edit at `POST /channels/{id}` under that admin prefix, and schedule at
+`POST /channels/{id}/broadcast`. Scheduling requires an authorization
+attestation and rights note. The response displays a stream key once.
+Its database digest expires after ten minutes and is consumed on
+successful RTMP publish. `DELETE /broadcasts/{id}` under the admin
+prefix revokes an unused key or terminates an active broadcast.
+All mutations require the existing Origin and CSRF checks. Scheduling
+a second active broadcast returns 409.

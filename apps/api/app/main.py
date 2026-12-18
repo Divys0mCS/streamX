@@ -27,6 +27,7 @@ from .catalogue.routes import router as catalogue_router
 from .db.session import engine_for
 from .ingest.routes import router_for as ingest_router_for
 from .library import router_for as library_router_for
+from .live.routes import router_for as live_router_for
 from .media.routes import router_for as playback_router_for
 
 from .rooms.maintenance import maintain_rooms
@@ -140,6 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(playback_router_for(config.origins))
     app.include_router(library_router_for(config.origins))
     app.include_router(ingest_router_for(config.origins))
+    app.include_router(live_router_for(config.origins))
     app.include_router(rooms_router_for(config.origins))
 
     def error(request: Request, status: int, code: str, message: str) -> JSONResponse:
@@ -167,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "/api/v1/library/",
                 "/api/v1/admin/",
                 "/api/v1/rooms",
+                "/api/v1/live/",
             )
         )
         size = request.headers.get("content-length", "")
@@ -263,7 +266,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         revisions = connection.scalars(
                             text("SELECT version_num FROM public.alembic_version")
                         ).all()
-                        if revisions == ["0012_room_collaboration"]:
+                        if revisions == ["0013_live_channels"]:
                             state = "ready"
             except SQLAlchemyError:
                 state = "unavailable"

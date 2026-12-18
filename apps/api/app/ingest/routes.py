@@ -66,28 +66,34 @@ def audit(db: Session, user: User, operation: str, target: UUID) -> None:
     db.commit()
 
 
+def require_admin(
+    cookies: Cookies, request: Request, db: Session, write: bool = False
+) -> User:
+    raw = cookies.cookie(request, cookies.session)
+    if raw is None:
+        raise unauthorized()
+    if write:
+        cookies.validate(request, csrf_for(raw))
+    found = resolve(db, raw, lock=write)
+    if found is None:
+        raise unauthorized()
+    login, user = found
+    if write:
+        db.refresh(login)
+        if not active(login, user, now()):
+            raise unauthorized()
+    if user.role != "admin":
+        raise AuthError(403, "FORBIDDEN", "Administrator access required.")
+    return user
+
+
 def router_for(origins: list[str]) -> APIRouter:
     router = APIRouter(prefix="/api/v1/admin", tags=["Administration"])
     cookies = Cookies(origins)
     upload_slots = asyncio.Semaphore(2)
 
     def admin(request: Request, db: Session, write: bool = False) -> User:
-        raw = cookies.cookie(request, cookies.session)
-        if raw is None:
-            raise unauthorized()
-        if write:
-            cookies.validate(request, csrf_for(raw))
-        found = resolve(db, raw, lock=write)
-        if found is None:
-            raise unauthorized()
-        login, user = found
-        if write:
-            db.refresh(login)
-            if not active(login, user, now()):
-                raise unauthorized()
-        if user.role != "admin":
-            raise AuthError(403, "FORBIDDEN", "Administrator access required.")
-        return user
+        return require_admin(cookies, request, db, write)
 
     @router.get("/inventory")
     def inventory(request: Request, db: Db, page: Page = 1) -> dict[str, object]:

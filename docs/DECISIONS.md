@@ -263,3 +263,15 @@ clients discard duplicate and out-of-order snapshots. A sequence gap is
 repaired by the next complete snapshot, and heartbeat refresh protects
 against a missed final update. Keep the last committed timeline running
 when the host disconnects. Host authority remains with the original host.
+
+## ADR-034 · Authorized RTMP relay and single live encoder
+
+Reuse Phase 0.6's short HLS segments and bounded sliding window. Put RTMP
+publication behind a synchronous nginx-rtmp authorization callback.
+A PostgreSQL row lock consumes a high-entropy, expiring credential on
+its first successful publish. Keep the relay callbacks and control
+socket inside the encoder service. The encoder pulls the accepted
+broadcast over loopback with its own ephemeral credential and writes
+private HLS. Public metadata is separate from session-authorized media.
+P4.1 runs one local encoder slot and does not package adaptive live
+renditions.

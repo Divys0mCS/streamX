@@ -16,5 +16,5 @@ export default async function Admin(){
     {status===401?<Link href="/login">Sign in as an administrator</Link>:
      <p>{status===403?'Administrator access required.':'Administration service unavailable.'}</p>}
   </section>;
-  return <Dashboard/>;
+  return <><div className="shelves"><Link href="/admin/live">Manage live channels</Link></div><Dashboard/></>;
 }

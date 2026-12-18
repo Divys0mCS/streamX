@@ -12,6 +12,10 @@ services:
     build:
       secrets:
         - build_ca_bundle
+  live:
+    build:
+      secrets:
+        - build_ca_bundle
 secrets:
   build_ca_bundle:
     file: ${STREAMX_BUILD_CA_BUNDLE:?Set STREAMX_BUILD_CA_BUNDLE to a trusted PEM CA bundle}

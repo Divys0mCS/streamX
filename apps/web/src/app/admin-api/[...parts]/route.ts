@@ -14,7 +14,13 @@ async function admin(request:NextRequest,context:Context):Promise<Response>{
     (area==='titles'&&['GET','PATCH'].includes(method))||(area==='sources'&&method==='DELETE')
   );
   const job=uuid.test(id)&&area==='jobs'&&((parts.length===2&&method==='GET')||(parts.length===3&&method==='POST'&&['retry','cancel'].includes(parts[2])));
-  if(!allowed&&!upload&&!job)return new Response(null,{status:404});
+  const live=area==='live'&&(
+    parts.length===2&&id==='channels'&&['GET','POST'].includes(method)||
+    id==='channels'&&uuid.test(parts[2]??'')&&method==='POST'&&
+      (parts.length===3||parts.length===4&&parts[3]==='broadcast')||
+    id==='broadcasts'&&parts.length===3&&uuid.test(parts[2])&&method==='DELETE'
+  );
+  if(!allowed&&!upload&&!job&&!live)return new Response(null,{status:404});
   const headers=new Headers();
   for(const name of ['cookie','origin','content-type','x-csrf-token','x-streamx-provenance','x-content-sha256']){
     const value=request.headers.get(name);

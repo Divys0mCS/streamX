@@ -12,9 +12,14 @@ services:
       - type: bind
         source: ${STREAMX_HOST_JOB_ROOT:-../apps/api/local-media/staging}
         target: /var/lib/streamx/jobs
+      - type: bind
+        source: ${STREAMX_HOST_LIVE_ROOT:-../apps/api/local-media/live}
+        target: /var/lib/streamx/live
+        read_only: true
     environment:
       STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
       STREAMX_MEDIA_ROOT: /var/lib/streamx/media
+      STREAMX_LIVE_ROOT: /var/lib/streamx/live
       STREAMX_ROOMS_REDIS_URL: ${STREAMX_COMPOSE_ROOMS_REDIS_URL:-redis://redis:6379/1}
       STREAMX_ROOM_CHAT_RETENTION_SECONDS: ${STREAMX_ROOM_CHAT_RETENTION_SECONDS:-28800}
       STREAMX_JOB_ROOT: /var/lib/streamx/jobs
@@ -92,6 +97,29 @@ services:
       - type: bind
         source: ${STREAMX_HOST_JOB_ROOT:-../apps/api/local-media/staging}
         target: /var/lib/streamx/jobs
+  live:
+    build:
+      context: ../apps/api
+      target: live
+    profiles: [live]
+    init: true
+    user: ${STREAMX_API_USER:-65534:65534}
+    restart: on-failure
+    cpus: 2.0
+    mem_limit: 512m
+    pids_limit: 64
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STREAMX_DATABASE_URL: ${STREAMX_COMPOSE_DATABASE_URL:-}
+      STREAMX_LIVE_ROOT: /var/lib/streamx/live
+    ports:
+      - "127.0.0.1:${STREAMX_COMPOSE_RTMP_PORT:-1935}:1935"
+    volumes:
+      - type: bind
+        source: ${STREAMX_HOST_LIVE_ROOT:-../apps/api/local-media/live}
+        target: /var/lib/streamx/live
   postgres:
     image: postgres:17.10-bookworm
     profiles: ["database"]
