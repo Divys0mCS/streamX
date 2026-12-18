@@ -531,3 +531,41 @@ Host review is room-local. There is no central moderation queue.
 
 Use the same two local web/API pairs as the synchronized playback check
 and run `uv run --directory apps/api python ../web/tests/collaboration_browser.py`.
+
+### Room recovery, proxy upgrades and telemetry
+
+Use `STREAMX_ROOMS_SOCKET_PORT=same-origin` on the web server when a
+same-origin reverse proxy forwards `/api/v1/rooms/{uuid}/socket` to the API.
+For an HTTP/1.1 upstream, forward the Upgrade and Connection headers and
+preserve Origin and cookies. Set an idle timeout greater than 45 seconds
+and terminate WSS with a trusted certificate. The API still validates
+explicit loopback origins. Production public-origin policy, production
+TLS termination and external deployment remain outside this milestone.
+
+Structured room events report close reason, socket lifetime, snapshot
+counts, cleanup counts and bounded client-sampled correction metrics.
+These events contain no tokens, room identifiers, playback URLs or message
+bodies. Uvicorn and reverse proxies can log upgrade paths separately.
+Apply an access-log policy that omits room paths for private deployments.
+Browser timing and drift samples describe local observations only.
+
+For the restart test use two Next.js instances on ports 13060 and 13061,
+pointed at API ports 18160 and 18161. Use a disposable PostgreSQL database
+with the synthetic local HLS fixture for `the-last-monsoon`. Start Redis
+with `docker run -d --name streamx-p34-recovery-test -p
+127.0.0.1:19034:6379 redis:7.4.8-alpine` and set the room Redis URL to
+`redis://127.0.0.1:19034/1`. Set `STREAMX_RECOVERY_REDIS_CONTAINER` to
+that container name, allow both web origins, and run
+`uv run --directory apps/api python ../web/tests/recovery_browser.py`.
+The harness starts and restarts the two APIs and stops and starts the
+dedicated Redis container. Remove the container afterward.
+
+### Phase 3 release smoke check
+
+Follow the [Compose startup sequence](#phase-1-release-startup-with-compose)
+and enable both the `database` and `processing` profiles. Create writable
+host media and staging directories before starting the worker. Verify
+`compose ps`, `GET /api/v1/ready` and the `/rooms` page. To exercise a
+local restart, run `compose restart api redis`, wait for the services to
+be healthy and verify the API and room page again. Leave the database and
+media volumes in place during restart checks.

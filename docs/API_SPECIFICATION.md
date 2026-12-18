@@ -323,3 +323,17 @@ media. `POST /chat/{message_id}/report` accepts `abuse`, `spam` or
 `other` as `reason`. A member can report a visible message by another
 member once. Hosts review report counts. History retains at most 300 messages
 per room and excludes expired messages.
+
+### P3.4 room recovery
+
+Snapshots include a connection-local, increasing `delivery` number.
+This is separate from the persisted playback sequence and chat revision.
+The same membership and media eligibility checks apply to every new
+connection. A `ping` with `refresh: true` requests a full authoritative
+snapshot after its pong. Optional `corrections` and `drift_ms` fields
+report bounded client measurements for the previous heartbeat interval.
+`GET /api/v1/rooms/{room_id}/status` returns 204 for an eligible member,
+401 for expired authentication, or 404 for unavailable membership. This
+read carries no room state and lets clients distinguish a failed upgrade
+from revoked access. Dependency and heartbeat interruptions use retryable
+socket close code 1013. There is no event replay.

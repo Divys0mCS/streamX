@@ -58,6 +58,7 @@ class Snapshot(BaseModel):
     room: RoomView
     playback: PlaybackState
     chat_revision: int
+    delivery: int = 0
     participants: list[Participant]
 
 
@@ -66,6 +67,9 @@ class Ping(BaseModel):
     version: Literal[1]
     type: Literal["ping"]
     echo: int | None = Field(default=None, strict=True, ge=0, le=9007199254740991)
+    refresh: bool = False
+    drift_ms: int | None = Field(default=None, strict=True, ge=0, le=60000)
+    corrections: int | None = Field(default=None, strict=True, ge=0, le=1000)
 
 
 class Pong(BaseModel):

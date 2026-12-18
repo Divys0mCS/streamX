@@ -727,3 +727,39 @@ codes remain unusable under the older schema, then passed re-upgrade
 and schema drift checks. The unchanged application reuses the prior room
 tests and frontend build evidence. Idle-room data deletion still requires
 the maintenance command, and review remains local to the room host.
+
+## P3.4 room recovery and reliability
+
+Started from merged P3.3 at `2f76b80`, with both hosted checks green.
+Added authenticated reconnect, versioned snapshot refresh, retry-safe media
+revalidation, expired-room cleanup and anonymous synchronization telemetry.
+
+Twelve targeted PostgreSQL/Redis tests passed, including an authenticated
+WSS upgrade and foreign-Origin rejection through a loopback TLS relay
+with certificate verification. Ruff, strict mypy, ESLint, TypeScript and
+the production build passed. Two Chromium clients across two API instances
+recovered after network loss, a host API restart and a Redis restart.
+Elapsed time from restoration to resumed playback was 320 ms, 1,710 ms
+and 413 ms, respectively. The post-recovery playback gap was 6 ms in one
+pair of HLS samples. The independent delayed-event and concurrent-chat
+regressions passed with median post-seek drift of 9 ms for HLS and 22 ms
+for MP4. These are loopback measurements. Production WSS, Safari and
+long-haul network behavior remain unverified.
+
+## Phase 3 release checkpoint
+
+The consolidated suite passed 107 API tests with PostgreSQL, Redis,
+FFmpeg and Moto, including migration upgrade/downgrade and schema drift,
+authentication, private room and chat controls, real-time recovery, and
+worker regressions. Docker Compose built the API, web and worker images,
+migrated and seeded PostgreSQL, and reached readiness both at startup and
+after an API/Redis restart. Reused passing lint, type and Chromium
+recovery evidence for unchanged application code. The checkpoint's
+adaptive HLS Chromium run used independent 720p and 360p selections and
+measured 10 ms median and 11 ms maximum post-seek drift on loopback.
+
+npm audit found zero production advisories. PyPI metadata returned no
+active advisories for 33 resolved Python runtime releases. Those checks
+exclude container OS packages and bundled binaries. Credential-pattern
+and Git artifact checks passed. See the
+[v0.3.0 release notes](RELEASE_NOTES_0.3.0.md) for remaining limitations.

@@ -1,5 +1,5 @@
 export type PlaybackState={sequence:number;position_ms:number;playing:boolean;anchored_at_ms:number};
-export type Synchronization={state:PlaybackState|null;offsetMs:number;driftMs:number};
+export type Synchronization={state:PlaybackState|null;offsetMs:number;driftMs:number;onCorrection?:(driftMs:number)=>void};
 
 export function playbackState(value:unknown):PlaybackState|null{
   if(!value||typeof value!=='object')return null;
